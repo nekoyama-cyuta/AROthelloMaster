@@ -73,6 +73,63 @@ namespace AROthello.Experiment.Tests
             };
         }
 
+        /// <summary>手動計測 (紙) の試行を 1 回、start〜end 秒で終える。</summary>
+        private void RunManualTrial(double start, double end)
+        {
+            _sm.ManualTiming = true;
+            Assert.IsTrue(_sm.LoadPattern(Pattern()));
+            Assert.IsTrue(_sm.BeginCalibration());
+            Assert.IsTrue(_sm.CompleteCalibration(start));
+            Assert.IsTrue(_sm.StartTrial(start));
+            Assert.IsTrue(_sm.CompleteManually(end));
+        }
+
+        [Test]
+        public void DeferredManualTrial_IsWrittenWithTheErrorCount_OnlyWhenCommitted()
+        {
+            _recorder.DeferManualTrials = true;
+            RunManualTrial(1.0, 31.0);
+            Assert.AreEqual(0, _sink.Logs.Count, "waits for the evaluation");
+            Assert.IsTrue(_recorder.HasPendingTrial);
+
+            TrialLog pending = _recorder.PendingLog;
+            pending.Trial.TotalErrorCount = 3;
+            pending.Trial.ErrorsCountedByHand = true;
+            Assert.IsTrue(_recorder.CommitPendingTrial());
+
+            Assert.AreEqual(1, _sink.Logs.Count);
+            Assert.IsFalse(_recorder.HasPendingTrial);
+            string[] row = _sink.Logs[0].SummaryRow.Split(',');
+            Assert.AreEqual("30.00", row[6], "tct_sec");
+            Assert.AreEqual("3", row[7], "total_errors");
+            StringAssert.Contains(ExperimentCsv.ManualErrorsCountedNote, _sink.Logs[0].SummaryRow);
+            Assert.IsFalse(_recorder.CommitPendingTrial(), "nothing left to write");
+        }
+
+        [Test]
+        public void DeferredManualTrial_IsNotLost_WhenTheNextTrialStartsWithoutAnEvaluation()
+        {
+            _recorder.DeferManualTrials = true;
+            RunManualTrial(1.0, 11.0);
+            RunManualTrial(20.0, 25.0);
+
+            Assert.AreEqual(1, _sink.Logs.Count, "the first one is written as it was when the second started");
+            Assert.AreEqual("0", _sink.Logs[0].SummaryRow.Split(',')[7]);
+            StringAssert.Contains(ExperimentCsv.ManualTimingNote, _sink.Logs[0].SummaryRow);
+            Assert.IsTrue(_recorder.HasPendingTrial, "the second waits for its own evaluation");
+
+            _recorder.Dispose(); // アプリを閉じたときも書く
+            Assert.AreEqual(2, _sink.Logs.Count);
+        }
+
+        [Test]
+        public void ManualTrial_IsWrittenAtCompletion_WhenNotDeferred()
+        {
+            RunManualTrial(1.0, 11.0);
+            Assert.AreEqual(1, _sink.Logs.Count);
+            Assert.IsFalse(_recorder.HasPendingTrial);
+        }
+
         /// <summary>認識フレームの合間に 60 fps の描画フレームを流す。</summary>
         private void Feed(double from, double to)
         {

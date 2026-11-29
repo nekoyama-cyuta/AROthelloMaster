@@ -65,6 +65,15 @@ namespace AROthello.Experiment.Tests
 
         private string ReadFile(string name) => File.ReadAllText(Path.Combine(_dir, name), Encoding.UTF8).TrimStart('﻿');
 
+        /// <summary>CSV の最後の行の、見出しが column の値 (値にカンマを含まない列だけに使う)。</summary>
+        private string CsvValue(string name, string column)
+        {
+            string[] lines = ReadFile(name).Split(new[] { '\n' }, System.StringSplitOptions.RemoveEmptyEntries);
+            int i = System.Array.IndexOf(lines[0].Trim().Split(','), column);
+            Assert.GreaterOrEqual(i, 0, column);
+            return lines[lines.Length - 1].Trim().Split(',')[i];
+        }
+
         // ---------------- 状態管理: 実験ID (Setup) ----------------
 
         [Test]
@@ -955,10 +964,25 @@ namespace AROthello.Experiment.Tests
             Assert.AreEqual(0, op.LastTrial.Steps.Count);
             StringAssert.Contains(ExperimentCsv.ManualTimingNote, rec.LastLog.SummaryRow);
             StringAssert.Contains("S01-PAPER-T01", rec.LastLog.SummaryRow);
+            Assert.IsTrue(rec.HasPendingTrial, "a paper trial waits for the error count from the evaluation");
+            Assert.IsFalse(File.Exists(Path.Combine(_dir, FileTrialLogSink.SummaryFileName)));
 
             op.BeginEvaluation();
+            Assert.IsTrue(op.EvaluatingManualTrial);
+            op.AdjustPaperErrors(-1);
+            Assert.AreEqual(0, op.Evaluation.PaperErrorCount, "never below 0");
+            op.AdjustPaperErrors(+1);
+            op.AdjustPaperErrors(+1);
+            op.AdjustPaperErrors(+1);
+            op.AdjustPaperErrors(-1);
+            Assert.AreEqual(2, op.Evaluation.PaperErrorCount);
             op.SetResult(true);
             op.PrimaryAction();
+            Assert.IsFalse(rec.HasPendingTrial);
+            Assert.IsNull(op.LastRecordError);
+            Assert.AreEqual("2", CsvValue(FileTrialLogSink.SummaryFileName, "total_errors"));
+            StringAssert.Contains(ExperimentCsv.ManualErrorsCountedNote, CsvValue(FileTrialLogSink.SummaryFileName, "note"));
+            Assert.AreEqual("2", CsvValue(ExperimentRecordStore.EvaluationFileName, "total_errors"));
             Assert.AreEqual(OperatorStep.Survey, op.Step, "main paper trials get the survey too");
             op.SetAnswer(4);
             op.PrimaryAction();
@@ -1023,6 +1047,18 @@ namespace AROthello.Experiment.Tests
             panel.Buttons["force"].onClick.Invoke();
             Assert.AreEqual(OperatorStep.Completed, panel.ShownStep);
             Assert.AreEqual(12.0, op.LastTrial.TotalTimeSec, 1e-6);
+
+            // 評価: 紙の試行だけ間違い数の行が出て、−/＋ で数が変わる
+            op.BeginEvaluation();
+            panel.RefreshAll();
+            Assert.AreEqual(OperatorStep.Evaluation, panel.ShownStep);
+            Transform row = canvasGo.GetComponentsInChildren<Transform>(true).First(t => t.name == "PaperErrors");
+            Assert.IsTrue(row.gameObject.activeSelf);
+            panel.Buttons["paper_err_plus"].onClick.Invoke();
+            panel.Buttons["paper_err_plus"].onClick.Invoke();
+            panel.Buttons["paper_err_minus"].onClick.Invoke();
+            Assert.AreEqual(1, op.Evaluation.PaperErrorCount);
+            Assert.IsTrue(row.GetComponentsInChildren<Text>(true).Any(t => t.text == "1"));
             rec.Dispose();
             op.Dispose();
         }

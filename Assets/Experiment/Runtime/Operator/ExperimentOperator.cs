@@ -68,8 +68,20 @@ namespace AROthello.Experiment
         /// <summary>被験者一覧・試行回数・評価とアンケートの書き出し先 (任意。無ければ書き出さない)。</summary>
         public ExperimentRecordStore Store { get; set; }
 
-        /// <summary>試行ログの書き出し (任意。評価に試行開始時の被験者情報と完了時刻を使う)。</summary>
-        public ExperimentLogRecorder Recorder { get; set; }
+        /// <summary>
+        /// 試行ログの書き出し (任意。評価に試行開始時の被験者情報と完了時刻を使う)。
+        /// 紙の試行は、評価で間違い数を入れてから trial_summary.csv に書く (DeferManualTrials を有効にする)。
+        /// </summary>
+        public ExperimentLogRecorder Recorder
+        {
+            get => _recorder;
+            set
+            {
+                _recorder = value;
+                if (_recorder != null) _recorder.DeferManualTrials = true;
+            }
+        }
+        private ExperimentLogRecorder _recorder;
 
         /// <summary>グラス画面の録画 (任意)。評価に録画のファイル名を書く。</summary>
         public ExperimentRecordingController Recording { get; set; }
@@ -546,19 +558,40 @@ namespace AROthello.Experiment
             _evaluation.Memo = memo ?? "";
         }
 
+        /// <summary>評価している試行が紙 (手動計測) か。評価で終わった盤面の間違い数を入れる。</summary>
+        public bool EvaluatingManualTrial => Step == OperatorStep.Evaluation && _lastTrial != null && _lastTrial.IsManual;
+
+        /// <summary>紙の試行の間違い数 (終わった盤面で、直されずに残った間違い) を増減する。0 未満にはしない。</summary>
+        public void AdjustPaperErrors(int delta)
+        {
+            if (!EvaluatingManualTrial) return;
+            _evaluation.PaperErrorCount = Math.Max(0, _evaluation.PaperErrorCount + delta);
+        }
+
         /// <summary>成否・理由・メモを evaluations.csv に記録して、アンケートへ (質問が無ければ次の試行へ)。</summary>
         public bool RecordEvaluation()
         {
             if (Step != OperatorStep.Evaluation || !_evaluation.Success.HasValue) return false;
             _evaluation.EvaluatedAt = WallClock();
+            LastRecordError = null;
+            if (_lastTrial != null && _lastTrial.IsManual)
+            {
+                // 紙の試行: 終わった盤面で数えた間違いを試行の誤り数にして、ここで trial_summary.csv に書く
+                _lastTrial.TotalErrorCount = _evaluation.PaperErrorCount;
+                _lastTrial.ErrorsCountedByHand = true;
+                if (Recorder != null && Recorder.HasPendingTrial && !Recorder.CommitPendingTrial())
+                {
+                    LastRecordError = Recorder.LastError;
+                }
+            }
             if (Store != null)
             {
                 TrialLog log = Recorder?.LastLog;
                 string video = Recording != null ? Recording.VideoFileFor(LastTrialMetadata.experimentId) : "";
                 bool ok = Store.WriteEvaluation(LastTrialMetadata, _lastTrial, _evaluation, log != null ? log.CompletedAt : _evaluation.EvaluatedAt, video);
-                LastRecordError = ok ? null : Store.LastError;
+                if (!ok) LastRecordError = Store.LastError;
             }
-            Log($"evaluation recorded: {_evaluation.ResultCode}");
+            Log($"evaluation recorded: {_evaluation.ResultCode}" + (_lastTrial != null && _lastTrial.IsManual ? $", errors {_evaluation.PaperErrorCount}" : ""));
 
             if (!SkipsSurvey)
             {

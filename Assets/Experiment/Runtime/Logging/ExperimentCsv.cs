@@ -48,8 +48,10 @@ namespace AROthello.Experiment
         public const string ErrorSeparator = "|";
         /// <summary>開始前チェックを省略した試行のサマリー note</summary>
         public const string InitialCheckOverriddenNote = "initial check overridden";
-        /// <summary>手動計測の試行 (紙の比較条件)。誤り回数は測っていない。</summary>
+        /// <summary>手動計測の試行 (紙の比較条件) で、間違い数が入っていない (評価を記録しなかった)。</summary>
         public const string ManualTimingNote = "manual timing (errors not measured)";
+        /// <summary>手動計測の試行で、終わった盤面の間違い数を実験者が評価で入れた。</summary>
+        public const string ManualErrorsCountedNote = "manual timing (errors counted on the final board)";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -144,7 +146,7 @@ namespace AROthello.Experiment
                 FormatNumber(avgFps),
                 startedAt.ToString("yyyy-MM-ddTHH:mm:ss", Inv),
                 completedAt.ToString("yyyy-MM-ddTHH:mm:ss", Inv),
-                Escape(JoinNotes(meta.note, trial != null && trial.IsManual ? ManualTimingNote
+                Escape(JoinNotes(meta.note, trial != null && trial.IsManual ? (trial.ErrorsCountedByHand ? ManualErrorsCountedNote : ManualTimingNote)
                     : trial != null && trial.InitialCheckOverridden ? InitialCheckOverriddenNote : null)),
                 Escape(meta.experimentId)
             };

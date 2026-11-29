@@ -155,6 +155,9 @@ namespace AROthello.Experiment
         private Text _patternText, _detailText, _storePathText, _menuTitle;
         private Image _scaleNowBg;
         private CanvasGroup _reasonGroup;
+        private GameObject _paperErrorRow;   // 紙の試行の評価だけ: 終わった盤面の間違い数
+        private Text _paperErrorText;
+        private RectTransform _memoLabelRect, _memoRect;
         private InputField _memoField;
         private readonly List<Image> _bars = new List<Image>();
         private readonly List<(GameObject row, Text coord, Text text)> _checkRowsUi = new List<(GameObject, Text, Text)>();
@@ -463,6 +466,7 @@ namespace AROthello.Experiment
             return true;
         });
         public void OnTrialNo(int delta) { _operator.AdjustTrialNo(delta); RefreshAll(); }
+        public void OnPaperErrors(int delta) { _operator.AdjustPaperErrors(delta); RefreshAll(); }
         public void OnCondition(int index)
         {
             if (conditions == null || index < 0 || index >= conditions.Length) return;
@@ -889,7 +893,7 @@ namespace AROthello.Experiment
                     if (r != null) foreach (StepResult s in r.Steps) if (s.IsOverride) forced++;
                     bool manual = r != null && r.IsManual;
                     _doneTime.text = r != null ? $"<size=40><b>{r.TotalTimeSec:0.0}</b></size> 秒" : "-";
-                    _doneErrors.text = r == null ? "-" : manual ? "紙のため測定なし" : $"<size=40><b>{r.TotalErrorCount}</b></size> 回";
+                    _doneErrors.text = r == null ? "-" : manual ? "評価で入力" : $"<size=40><b>{r.TotalErrorCount}</b></size> 回";
                     _doneForced.text = r == null ? "-" : manual ? "紙のため測定なし" : $"<size=40><b>{forced}</b></size> 手";
                     RefreshRecordingRow();
                     string survey = _operator.SkipsSurvey
@@ -964,10 +968,26 @@ namespace AROthello.Experiment
             int forced = 0;
             if (r != null) foreach (StepResult s in r.Steps) if (s.IsOverride) forced++;
             string video = _operator.Recording != null ? _operator.Recording.VideoFileFor(_operator.LastTrialMetadata.experimentId) : "";
+            bool paper = _operator.EvaluatingManualTrial;
             _evalSummary.text = (r != null
-                ? $"<color=#A9C1FF><b>{_operator.LastTrialMetadata.experimentId}</b></color>　　{r.TotalTimeSec:0.0} 秒　・　間違い {r.TotalErrorCount} 回　・　手動 {forced} 手"
+                ? paper
+                    ? $"<color=#A9C1FF><b>{_operator.LastTrialMetadata.experimentId}</b></color>　　{r.TotalTimeSec:0.0} 秒　・　紙（時間だけ計測）"
+                    : $"<color=#A9C1FF><b>{_operator.LastTrialMetadata.experimentId}</b></color>　　{r.TotalTimeSec:0.0} 秒　・　間違い {r.TotalErrorCount} 回　・　手動 {forced} 手"
                 : _operator.LastTrialMetadata.experimentId)
                 + (string.IsNullOrEmpty(video) ? "" : "　・　<color=#FFB0B0>● 録画あり</color>");
+
+            // 紙の試行では間違い数の行を出し、その分メモ欄を低くする
+            if (_paperErrorRow != null)
+            {
+                _paperErrorRow.SetActive(paper);
+                if (paper) _paperErrorText.text = e.PaperErrorCount.ToString();
+            }
+            if (_memoLabelRect != null)
+            {
+                _memoLabelRect.anchorMin = new Vector2(0f, paper ? 0.215f : 0.34f);
+                _memoLabelRect.anchorMax = new Vector2(1f, paper ? 0.28f : 0.41f);
+            }
+            if (_memoRect != null) _memoRect.anchorMax = new Vector2(1f, paper ? 0.205f : 0.33f);
 
             bool ok = e.Success == true, ng = e.Success == false;
             SetTile("result_success", ok, ColOk);
@@ -1760,8 +1780,18 @@ namespace AROthello.Experiment
                 AddStroke((RectTransform)chip.transform, ColOff, Pill);
             }
 
-            Txt(b, "MemoLabel", "メモ (任意)", 20, ColMuted, TextAnchor.LowerLeft, new Vector2(0f, 0.34f), new Vector2(1f, 0.41f), true);
+            // 紙の試行だけ: 終わった盤面を見て数えた間違い (直されずに残った石) の数。AR の試行では隠す
+            Image errRow = Img(b, "PaperErrors", new Vector2(0f, 0.3f), new Vector2(1f, 0.415f), ColS2, 18f);
+            Txt(errRow.rectTransform, "Label", "間違い数", 20, ColMuted, TextAnchor.MiddleLeft, new Vector2(0.025f, 0f), new Vector2(0.15f, 1f), true);
+            _paperErrorText = Txt(errRow.rectTransform, "Value", "0", 42, ColText, TextAnchor.MiddleLeft, new Vector2(0.15f, 0f), new Vector2(0.24f, 1f), true);
+            Txt(errRow.rectTransform, "Note", "終わった盤面を見て、指示と違うマスの数", 20, ColMuted, TextAnchor.MiddleLeft, new Vector2(0.24f, 0f), new Vector2(0.78f, 1f));
+            Btn(errRow.rectTransform, "paper_err_minus", "−", new Vector2(0.8f, 0.14f), new Vector2(0.885f, 0.86f), ColS3, ColText, 30, () => OnPaperErrors(-1), Pill);
+            Btn(errRow.rectTransform, "paper_err_plus", "＋", new Vector2(0.9f, 0.14f), new Vector2(0.985f, 0.86f), ColS3, ColText, 28, () => OnPaperErrors(+1), Pill);
+            _paperErrorRow = errRow.gameObject;
+
+            _memoLabelRect = Txt(b, "MemoLabel", "メモ (任意)", 20, ColMuted, TextAnchor.LowerLeft, new Vector2(0f, 0.34f), new Vector2(1f, 0.41f), true).rectTransform;
             _memoField = CreateInputField(b, "memo", "タップして入力", new Vector2(0f, 0.02f), new Vector2(1f, 0.33f), true);
+            _memoRect = (RectTransform)_memoField.transform;
             _memoField.onValueChanged.AddListener(v => _operator.SetMemo(v));
         }
 

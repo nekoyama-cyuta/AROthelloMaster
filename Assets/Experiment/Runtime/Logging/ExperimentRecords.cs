@@ -199,6 +199,8 @@ namespace AROthello.Experiment
         /// <summary>失敗の理由 (失敗のときだけ。任意)</summary>
         public string FailReason = "";
         public string Memo = "";
+        /// <summary>紙の試行で、実験者が終わった盤面を見て数えた間違い (直されずに残った石) の数。AR の試行では使わない。</summary>
+        public int PaperErrorCount;
         public DateTime EvaluatedAt;
 
         public string ResultCode => Success == true ? "success" : Success == false ? "fail" : "";
