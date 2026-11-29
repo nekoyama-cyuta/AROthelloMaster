@@ -69,6 +69,12 @@ namespace AROthello
         [Tooltip("トラッキング喪失と判定するまでの猶予時間 (秒)")]
         [SerializeField] private float trackingLostTimeout = 0.5f;
 
+        [Header("Hand Detection")]
+        [Tooltip("手を探す範囲の、盤の外への余白 (マス単位。盤の平面で測る。1 マス ≈ 2.85cm なので 0.4 ≈ 1.1cm)。" +
+                 "手がかかったフレームは判定に使わない。広げすぎると、盤の横の机や Beam Pro に反応して判定が止まる")]
+        [SerializeField, Range(0f, 2f)] private float handCheckMarginCells = 0.4f;
+        private float _appliedHandCheckMargin = -1f;
+
         [Header("Camera Intrinsics (0 = 自動推定)")]
         [Tooltip("焦点距離 Fx (0 の場合、画像幅と FOV から自動計算)")]
         [SerializeField] private float customFx = 0f;
@@ -1038,6 +1044,12 @@ namespace AROthello
 
         private void Update()
         {
+            // 手を探す範囲の余白 (Inspector で変えたら反映する)
+            if (_recognizer != null && !Mathf.Approximately(_appliedHandCheckMargin, handCheckMarginCells))
+            {
+                _recognizer.SetHandCheckMargin(handCheckMarginCells);
+                _appliedHandCheckMargin = handCheckMarginCells;
+            }
 #if !UNITY_EDITOR && (UNITY_ANDROID || UNITY_IOS)
             // XREAL カメラ起動の再試行 (アクティビティ起動時の初期化遅延対策)
             if (!_isXrealCameraActive && _xrealInitRetryCount < MAX_XREAL_RETRIES)

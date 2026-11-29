@@ -23,7 +23,8 @@ static float s_lastFeltGreen = 0.0f; // 盤の緑の割合の基準
 static float s_lastGreenCut = 0.0f;  // これより緑の割合が小さい画素は緑でない
 static int s_lastOccludedCells = 0;  // 手がかかっていたマスの数 (1 以上ならそのフレームは使わない)
 static float s_lastFeltBright = 0.0f; // 空きマスの明るさ (中央値)
-static float s_lastNearHandFrac = 0.0f; // 盤のまわり (盤を 15% 広げた範囲) にある手の画素の割合
+static float s_lastNearHandFrac = 0.0f; // 盤の内側と外周の余白にある手の画素の割合
+static float s_handMarginCells = 0.4f;  // 手を探す範囲の、盤の外への余白 (マス単位。OthelloCv_SetHandCheckMargin で変える)
 static float s_lastGridRowShift = 0.0f; // 線に合わせたマス目が、緑の輪郭からずれていた量 (マス単位、負 = 奥の段が隠れていた)
 static float s_lastGridColShift = 0.0f;
 static int s_lastGridFitted = 0;        // 1 = 線に合わせられた, 0 = 線が見えず緑の輪郭のまま
@@ -236,7 +237,7 @@ int ProcessBgrImage(
     //   - 手の画素 = gn < HAND_GN かつ G - max(R, B) < HAND_EXG (肌は赤、手袋は青が強い)。
     //     黒石はカメラで少し青く写る (G - B が -5 前後) ので、HAND_EXG は -15 にしている。
     //     手の画素が HAND_FRAC を超えるマスがあれば、そのフレームは手がかかっているとして使わない (outInfo で知らせる)。
-    //   - 盤のまわり (盤を 15% 広げた範囲) に手の画素が NEAR_HAND_FRAC を超えてあるフレームも使わない。
+    //   - 盤の内側と外周の余白 (盤の平面で 0.4 マス。変えられる) に手の画素が NEAR_HAND_FRAC を超えてあるフレームも使わない。
     //     手が盤の角や手前の縁にかかると、緑の輪郭が縮んだまま四角形として見つかり、マス目が歪むため。
     //   - 白か黒か: マスの緑でない画素の暗い方から 30% の明るさを、周り 3x3 マスの緑の画素の明るさ
     //     (同じ影の中) と比べ、WHITE_RATIO 倍より明るければ白。平均だと黒石の白い側面が混ざって明るくなる。
@@ -252,7 +253,6 @@ int ProcessBgrImage(
     const float HAND_GN = -0.12f;
     const float HAND_EXG = -15.0f;
     const float HAND_FRAC = 0.15f;
-    const float NEAR_HAND_GROW = 0.15f;
     const float NEAR_HAND_FRAC = 0.001f;
     const float GRID_FIT_MAX_SCORE = -1.0f; // これより線が薄ければ合わせ直さない
     const int MIN_FELT_PIXELS = 200;
@@ -440,16 +440,26 @@ int ProcessBgrImage(
         }
     }
 
-    // 4b. 盤のまわりの手 (盤の四隅を中心から 15% 外へ広げた範囲)
+    // 4b. 盤の内側と、そのすぐ外の余白 (盤の平面で外周 s_handMarginCells マス) にある手。
+    // 余白は盤の線に合わせたマス目で測るので、奥でも手前でも同じ幅になる。机や Beam Pro など、
+    // 盤の外に置いた物で判定が止まらないよう、余白は枠のあたりまでにとどめる。
     float nearHandFrac = 0.0f;
     {
-        cv::Point2f c(0.0f, 0.0f);
-        for (int i = 0; i < 4; ++i) c += srcCorners[i];
-        c *= 0.25f;
+        float mp = s_handMarginCells * cellSize;
+        std::vector<cv::Point2f> boardPts = {
+            cv::Point2f(-mp, -mp),
+            cv::Point2f(warpSize + mp, -mp),
+            cv::Point2f(warpSize + mp, warpSize + mp),
+            cv::Point2f(-mp, warpSize + mp)
+        };
+        std::vector<cv::Point2f> imgPts;
+        cv::perspectiveTransform(boardPts, imgPts, boardM.inv());
+        float limit = 4.0f * std::max(bgr.cols, bgr.rows);
         std::vector<cv::Point> grown(4);
         for (int i = 0; i < 4; ++i) {
-            cv::Point2f g = c + (srcCorners[i] - c) * (1.0f + NEAR_HAND_GROW);
-            grown[i] = cv::Point(static_cast<int>(g.x), static_cast<int>(g.y));
+            float gx = std::max(-limit, std::min(limit, imgPts[i].x));
+            float gy = std::max(-limit, std::min(limit, imgPts[i].y));
+            grown[i] = cv::Point(static_cast<int>(gx), static_cast<int>(gy));
         }
         cv::Rect bb = cv::boundingRect(grown) & cv::Rect(0, 0, bgr.cols, bgr.rows);
         if (bb.area() > 0) {
@@ -729,7 +739,7 @@ EXPORT_API int OthelloCv_GetLastCellStats(
  * @brief 直近フレームの石の判定に使った基準を取得する (画面表示・調査用)
  * @param outInfo 8 要素: [0] 盤の緑の割合の基準, [1] 緑とみなす下限, [2] 空きマスの明るさ,
  *                [3] 手がかかっていたマスの数 (1 以上なら、そのフレームの盤面は使わない),
- *                [4] 盤のまわりの手の画素の割合 (0.001 を超えたら、そのフレームの盤面は使わない),
+ *                [4] 盤の内側と外周の余白にある手の画素の割合 (0.001 を超えたら、そのフレームの盤面は使わない),
  *                [5] [6] 線に合わせたマス目の、緑の輪郭からのずれ (行・列、マス単位),
  *                [7] 1 = 線に合わせられた, 0 = 線が見えず緑の輪郭のまま
  * @param outGreen 64 要素の各マス上半分の緑の割合 (任意)
@@ -752,6 +762,14 @@ EXPORT_API int OthelloCv_GetLastJudgeInfo(
         std::memcpy(outGreen, s_lastCellGreen, sizeof(float) * 64);
     }
     return 1;
+}
+
+/**
+ * @brief 手を探す範囲の、盤の外への余白を設定する (盤の平面でのマス数。0〜2 に収める)
+ */
+EXPORT_API void OthelloCv_SetHandCheckMargin(float cells) {
+    if (!(cells >= 0.0f)) cells = 0.0f; // NaN も 0 にする
+    s_handMarginCells = std::min(cells, 2.0f);
 }
 
 } // extern "C"

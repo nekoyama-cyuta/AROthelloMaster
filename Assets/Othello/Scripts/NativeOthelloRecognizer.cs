@@ -83,7 +83,27 @@ public class NativeOthelloRecognizer : IDisposable
         [Out] float[] outInfo,
         [Out] float[] outGreen
     );
+
+    [DllImport(PLUGIN_NAME, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void OthelloCv_SetHandCheckMargin(float cells);
 #endif
+
+    /// <summary>
+    /// 手を探す範囲を「盤の内側 + 外周 cells マス」にする (盤の平面で測る。0〜2 に収める)。
+    /// 盤の外に置いた物で判定が止まらないよう、余白は枠のあたりまでにとどめる。エディタでは何もしない。
+    /// </summary>
+    public void SetHandCheckMargin(float cells)
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        try
+        {
+            OthelloCv_SetHandCheckMargin(cells);
+        }
+        catch (EntryPointNotFoundException)
+        {
+        }
+#endif
+    }
 
     /// <summary>直近フレームの石の判定に使った基準 (ネイティブの判定は各フレームの盤そのものと比べる)。</summary>
     public struct JudgeInfo
