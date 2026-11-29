@@ -21,11 +21,11 @@ namespace AROthello.Experiment
         [SerializeField] private MonoBehaviour editorBoardProvider;
 
         [Header("Judgement")]
-        [Tooltip("正解状態をこの秒数続けて検知したら手順を確定する")]
-        [SerializeField, Min(0f)] private float correctDebounceSec = 0.4f;
+        [Tooltip("正解状態をこの秒数続けて検知したら手順を確定する (空盤の確認も同じ)。時間の記録は最初に検知した時刻なので、この値に左右されない")]
+        [SerializeField, Min(0f)] private float correctDebounceSec = (float)ExperimentStateMachine.DefaultCorrectDebounceSec;
 
-        [Tooltip("誤り状態をこの秒数続けて検知したら誤りとして確定する")]
-        [SerializeField, Min(0f)] private float errorDebounceSec = 0.4f;
+        [Tooltip("誤り状態をこの秒数続けて検知したら誤りとして確定する (動く手や影を誤りに数えないため長め)")]
+        [SerializeField, Min(0f)] private float errorDebounceSec = (float)ExperimentStateMachine.DefaultDebounceSec;
 
         [Tooltip("初期石の無いパターンでも、開始前に盤面が空であることを確認する")]
         [SerializeField] private bool checkEmptyBoardWhenNoInitialStones = true;

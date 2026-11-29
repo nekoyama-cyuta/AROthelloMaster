@@ -3262,7 +3262,7 @@ MonoBehaviour:
   instructionLoader: {fileID: 694272804}
   boardProvider: {fileID: 694272803}
   editorBoardProvider: {fileID: 694272802}
-  correctDebounceSec: 0.4
+  correctDebounceSec: 0.15
   errorDebounceSec: 0.4
   checkEmptyBoardWhenNoInitialStones: 1
   requireSetupBeforeRunning: 1

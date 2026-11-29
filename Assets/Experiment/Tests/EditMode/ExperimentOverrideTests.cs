@@ -22,7 +22,8 @@ namespace AROthello.Experiment.Tests
         [SetUp]
         public void SetUp()
         {
-            _sm = new ExperimentStateMachine();
+            // 以下のテストの時刻は、正解も誤りも 0.4 秒で確定する前提で組んでいる
+            _sm = new ExperimentStateMachine { CorrectDebounceSec = ExperimentStateMachine.DefaultDebounceSec };
             _board = new BoardState();
             _steps = new List<StepResult>();
             _trial = null;

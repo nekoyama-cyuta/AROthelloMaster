@@ -20,7 +20,8 @@ namespace AROthello.Experiment.Tests
         [SetUp]
         public void SetUp()
         {
-            _sm = new ExperimentStateMachine();
+            // 以下のテストの時刻は、正解も誤りも 0.4 秒で確定する前提で組んでいる
+            _sm = new ExperimentStateMachine { CorrectDebounceSec = ExperimentStateMachine.DefaultDebounceSec };
             _board = new BoardState();
             _events = new List<string>();
             _stepResults = new List<StepResult>();
@@ -224,6 +225,78 @@ namespace AROthello.Experiment.Tests
 
             _sm.ProcessBoard(_board, 1.4);
             Assert.AreEqual(1, _sm.CurrentStepIndex);
+        }
+
+        [Test]
+        public void Defaults_ConfirmCorrectQuickly_ButWaitLongerForErrors()
+        {
+            var sm = new ExperimentStateMachine();
+            Assert.AreEqual(0.15, sm.CorrectDebounceSec, 1e-9);
+            Assert.AreEqual(0.4, sm.ErrorDebounceSec, 1e-9);
+        }
+
+        [Test]
+        public void AsymmetricDebounce_CorrectAfter015_ErrorAfter04_AndWrongStoneStillBlocks()
+        {
+            InstructionPatternData p = ThreeSteps();
+            StartTrial(p); // 開始 0.4
+            _sm.CorrectDebounceSec = ExperimentStateMachine.DefaultCorrectDebounceSec;
+
+            Put(p.steps[0]);
+            Feed(1.0, 1.1);
+            Assert.AreEqual(0, _sm.CurrentStepIndex, "0.1 s is not enough");
+            _sm.ProcessBoard(_board, 1.2);
+            Assert.AreEqual(1, _sm.CurrentStepIndex, "confirmed 0.15 s after it was first seen");
+            Assert.AreEqual(1.0, _stepResults[0].FirstDetectTime, 1e-9);
+            Assert.AreEqual(1.2, _stepResults[0].ConfirmTime, 1e-9);
+
+            // 指定外のマスに置いた: 0.4 秒たつまでは誤りに数えない
+            Put(5, 5, StoneColor.White);
+            Feed(2.0, 2.3);
+            Assert.AreEqual(0, _errors.Count, "0.3 s is not an error yet");
+            _sm.ProcessBoard(_board, 2.4);
+            Assert.AreEqual(1, _errors.Count);
+            Assert.IsTrue(_sm.IsErrorActive);
+
+            // 間違えた石が残っている間は、正しいマスに置いても進まない
+            Put(p.steps[1]);
+            Feed(2.5, 3.0);
+            Assert.AreEqual(1, _sm.CurrentStepIndex);
+
+            // 直したら、すぐ (0.15 秒で) 進む。時間は直したあとに最初に見た時刻から
+            _board.Set(5, 5, StoneColor.None);
+            Feed(3.5, 3.7);
+            Assert.AreEqual(2, _sm.CurrentStepIndex);
+            Assert.AreEqual(3.5, _stepResults[1].FirstDetectTime, 1e-9);
+            Assert.AreEqual(2.5, _stepResults[1].StepTimeSec, 1e-9, "3.5 - 1.0");
+            Assert.AreEqual(1, _stepResults[1].ErrorCount);
+        }
+
+        [Test]
+        public void StepAndTrialTimes_UseFirstDetect_EvenWhenTheConfirmIsDelayed()
+        {
+            InstructionPatternData p = ThreeSteps();
+            StartTrial(p); // 開始 0.4
+            _sm.CorrectDebounceSec = ExperimentStateMachine.DefaultCorrectDebounceSec;
+
+            Put(p.steps[0]);
+            _sm.ProcessBoard(_board, 1.0);   // 初検知
+            Feed(1.6, 1.8);                  // 0.6 秒届かなかった (手で隠れた) → 待ち直して 1.8 で確定
+            Assert.AreEqual(1, _sm.CurrentStepIndex);
+            Assert.AreEqual(1.8, _stepResults[0].ConfirmTime, 1e-9);
+            Assert.AreEqual(0.6, _stepResults[0].StepTimeSec, 1e-9, "1.0 - 0.4, not 1.8 - 0.4");
+
+            Put(p.steps[1]);
+            Feed(2.0, 2.2);
+            Put(p.steps[2]);
+            _sm.ProcessBoard(_board, 3.0);   // 最後の手の初検知
+            Feed(3.5, 3.7);                  // ここで確定
+
+            Assert.AreEqual(ExperimentState.Completed, _sm.State);
+            Assert.AreEqual(1.0, _stepResults[1].StepTimeSec, 1e-9, "2.0 - 1.0");
+            Assert.AreEqual(1.0, _stepResults[2].StepTimeSec, 1e-9, "3.0 - 2.0");
+            Assert.AreEqual(3.0, _trial.EndTime, 1e-9, "the end is the first sight of the last stone");
+            Assert.AreEqual(2.6, _trial.TotalTimeSec, 1e-9);
         }
 
         [Test]

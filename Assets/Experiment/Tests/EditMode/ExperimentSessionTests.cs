@@ -23,7 +23,8 @@ namespace AROthello.Experiment.Tests
         [SetUp]
         public void SetUp()
         {
-            _sm = new ExperimentStateMachine { RequireSetupBeforeRunning = true };
+            // 以下のテストの時刻は、正解も誤りも 0.4 秒で確定する前提で組んでいる
+            _sm = new ExperimentStateMachine { RequireSetupBeforeRunning = true, CorrectDebounceSec = ExperimentStateMachine.DefaultDebounceSec };
             _board = new BoardState();
             _dir = Path.Combine(Path.GetTempPath(), "aro_session_" + Guid.NewGuid().ToString("N"));
         }

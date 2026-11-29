@@ -15,9 +15,9 @@ namespace AROthello.Experiment
     /// - 「期待盤面」= 初期石 + 確定済みの手順の石。現在の手順で置くべきマスだけが空。
     /// - 認識した盤面と期待盤面の差分が「指定マスに指定色」の 1 マスだけなら正解候補。
     /// - 差分が無ければ待機中。それ以外は誤り (誤った色・指定外のマス・石の消失・石の色の変化)。
-    /// - 正解候補がデバウンス時間 (既定 0.4 秒) 途切れずに続いたら手順を確定する。
+    /// - 正解候補が CorrectDebounceSec (既定 0.15 秒) 途切れずに続いたら手順を確定する。
     ///   所要時間には確定時刻ではなく、最初に正解候補を検知した時刻 (T_first_detect) を使う。
-    /// - 誤りもデバウンス時間続いたら確定し、ErrorDetected を通知して誤り回数に数える。
+    /// - 誤りは ErrorDebounceSec (既定 0.4 秒) 続いたら確定し、ErrorDetected を通知して誤り回数に数える。
     ///   誤りが残っている間は正解候補にならないので、次の手順へは進まない。
     /// </summary>
     public class ExperimentStateMachine
@@ -57,10 +57,16 @@ namespace AROthello.Experiment
 
         // ---------------- 設定 ----------------
 
-        /// <summary>正解状態をこの秒数続けて検知したら手順を確定する。</summary>
-        public double CorrectDebounceSec { get; set; } = DefaultDebounceSec;
+        /// <summary>正解の確定までの既定の待ち時間。正しく置いたらほぼ間を置かずに次の手へ進む。</summary>
+        public const double DefaultCorrectDebounceSec = 0.15;
 
-        /// <summary>誤り状態をこの秒数続けて検知したら誤りとして確定する。</summary>
+        /// <summary>
+        /// 正解状態をこの秒数続けて検知したら手順を確定する。
+        /// 所要時間には確定時刻ではなく最初に検知した時刻を使うので、この値は記録される時間に影響しない。
+        /// </summary>
+        public double CorrectDebounceSec { get; set; } = DefaultCorrectDebounceSec;
+
+        /// <summary>誤り状態をこの秒数続けて検知したら誤りとして確定する (動く手や影を誤りに数えないため長め)。</summary>
         public double ErrorDebounceSec { get; set; } = DefaultDebounceSec;
 
         public const double DefaultMaxFrameGapSec = 0.25;
