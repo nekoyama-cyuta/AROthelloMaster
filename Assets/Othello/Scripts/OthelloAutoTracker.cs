@@ -139,8 +139,8 @@ namespace AROthello
         private Quaternion _smoothWorldRotation;
         private Vector3 _lastEstimatedLocalPos;
 
-        // Dynamic Threshold Calibration state
-        private bool _hasAutoCalibrated = false;
+        // 石の判定基準の表示 (判定はネイティブ側が毎フレームその場の盤と比べて行う)
+        private float _nextJudgeStatusTime = 0f;
         private bool _recalibrateRequested = false;
 
         public enum OffsetCoordinateMode
@@ -390,43 +390,48 @@ namespace AROthello
         }
 
         /// <summary>
-        /// ユーザー操作 (Beam Pro 画面の再設定ボタン等) からの閾値再計算リクエスト
+        /// ユーザー操作 (Beam Pro 画面の再設定ボタン等) からの要求。判定は毎フレームその場で基準を取り直すので、
+        /// 今は次のフレームの判定基準をログに出すだけ。
         /// </summary>
         public void RequestRecalibration()
         {
             _recalibrateRequested = true;
-            CustomScreenLogger.Log("<color=#FFD700>[CALIB] Recalibration requested via UI button.</color>");
+        }
+
+        /// <summary>
+        /// 以前は起動後最初に盤が見えたフレームで明るさのしきい値を 1 回だけ決めていたが、
+        /// 斜めから見ると盤の明るさのむらでしきい値が下がりすぎ、黒石を数えられなくなった。
+        /// 今はネイティブ側が毎フレーム「盤の緑の濃さ」と「同じ列の空きマスの明るさ」と比べて判定するので、
+        /// ここでは判定に使った基準を画面に出すだけにする (0.5 秒ごと、またはボタンを押したとき)。
+        /// </summary>
+        /// <summary>
+        /// 直近のフレームで手 (肌色や色の付いた手袋) が盤のマスにかかっていたか、盤の縁のまわりにあったか。
+        /// 手が盤の角や手前の縁にかかると、盤の輪郭が縮んだまま見つかってマス目が歪むため、まわりの手も含める。
+        /// その盤面は、表示にも実験の判定にも使わない (実験側は「盤が届かなかった」扱いになり、
+        /// 確定までの待ち時間を数え直す)。エディタでは常に false。
+        /// </summary>
+        private bool IsHandOnBoard()
+        {
+            return _recognizer != null && _recognizer.TryGetLastJudgeInfo(out NativeOthelloRecognizer.JudgeInfo info) && info.HandSeen;
         }
 
         private void CheckAndRunCalibration(bool detected)
         {
-            if (!detected) return;
+            if (!detected || _recognizer == null) return;
+            bool requested = _recalibrateRequested;
+            if (!requested && Time.unscaledTime < _nextJudgeStatusTime) return;
+            _recalibrateRequested = false;
+            _nextJudgeStatusTime = Time.unscaledTime + 0.5f;
 
-            if (!_hasAutoCalibrated)
+            if (!_recognizer.TryGetLastJudgeInfo(out NativeOthelloRecognizer.JudgeInfo info)) return;
+            string grid = info.GridFitted ? $"grid {info.GridRowShift:+0.00;-0.00} {info.GridColShift:+0.00;-0.00}" : "grid -";
+            string status = $"[Judge] green {info.FeltGreen:0.00} (cut {info.GreenCut:0.00}) | felt {info.FeltBright:0} | {grid}" +
+                            (info.OccludedCells > 0 ? $" | hand {info.OccludedCells}" : "") +
+                            (info.NearHandFraction > NativeOthelloRecognizer.JudgeInfo.NearHandLimit ? $" | near {info.NearHandFraction * 100f:0.0}%" : "");
+            if (boardVisualizer != null) boardVisualizer.CalibrationStatusText = status;
+            if (requested)
             {
-                _hasAutoCalibrated = true;
-                PerformCalibration(true);
-            }
-            else if (_recalibrateRequested)
-            {
-                _recalibrateRequested = false;
-                PerformCalibration(false);
-            }
-        }
-
-        private void PerformCalibration(bool isInitial)
-        {
-            if (_recognizer == null) return;
-
-            var result = _recognizer.CalibrateDynamicThresholds();
-            string tag = isInitial ? "Auto-Startup" : "Manual-Reset";
-            string logMsg = $"<color=#00FF88>[CALIB:{tag}]</color> {result}";
-            CustomScreenLogger.Log(logMsg);
-            UnityEngine.Debug.Log(logMsg);
-
-            if (boardVisualizer != null)
-            {
-                boardVisualizer.CalibrationStatusText = $"[Calib] B<{result.BlackThreshold} | W>{result.WhiteThreshold} (η:{result.Separability:F2})";
+                CustomScreenLogger.Log($"<color=#00FF88>[JUDGE]</color> {status}");
             }
         }
 
@@ -838,6 +843,37 @@ namespace AROthello
             }
         }
 
+        private const float XrealCameraResumeDelaySec = 0.5f;
+        private float _xrealResumeTimer;
+        private bool _xrealResumeLogged;
+
+        /// <summary>
+        /// グラスの録画を止めると、SDK が共有の RGB カメラまで止めてしまう
+        /// (RGBCameraFrameProvider の Stop と Release が、別スレッドで XREALRGBCameraTexture.StopCapture を呼ぶ)。
+        /// すると盤の認識もカメラ映像も最後のフレームで固まるので、止まっていたら少し待ってから取り直す。
+        /// SDK の 2 回目の停止があとから来ても、次の確認でまた取り直す。
+        /// </summary>
+        private void ResumeXrealCameraIfStopped()
+        {
+            if (!_isXrealCameraActive || _xrealRgbCam == null || _xrealRgbCam.IsCapturing)
+            {
+                _xrealResumeTimer = 0f;
+                _xrealResumeLogged = false;
+                return;
+            }
+            _xrealResumeTimer += Time.unscaledDeltaTime;
+            if (_xrealResumeTimer < XrealCameraResumeDelaySec) return;
+            _xrealResumeTimer = 0f;
+            bool ok = _xrealRgbCam.StartCapture();
+            if (!_xrealResumeLogged || ok)
+            {
+                CustomScreenLogger.Log(ok
+                    ? "<color=#00FF88>[OthelloAutoTracker] XREAL camera was stopped by the recorder; restarted.</color>"
+                    : "[OthelloAutoTracker] XREAL camera was stopped; restart failed, retrying.");
+                _xrealResumeLogged = !ok;
+            }
+        }
+
         private void TryStartXrealCamera()
         {
             try
@@ -913,7 +949,9 @@ namespace AROthello
                 if (detected)
                 {
                     CheckAndRunCalibration(true);
-                    if (boardVisualizer != null)
+                    // 手がかかったフレームの盤面は使わない (姿勢だけ更新する)
+                    bool handOnBoard = IsHandOnBoard();
+                    if (boardVisualizer != null && !handOnBoard)
                     {
                         boardVisualizer.UpdateBoard(_boardState);
                         algMs = boardVisualizer.LastAlgorithmLatencyMs;
@@ -923,7 +961,7 @@ namespace AROthello
                     {
                         UpdatePoseFromCorners(procW, procH, _corners);
                     }
-                    BoardRecognized?.Invoke(_boardState);
+                    if (!handOnBoard) BoardRecognized?.Invoke(_boardState);
                 }
 
                 swTotal.Stop();
@@ -1017,6 +1055,7 @@ namespace AROthello
                     }
                 }
             }
+            ResumeXrealCameraIfStopped();
 #endif
 
             if (_isWebCamActive && _webCamTexture != null && _webCamTexture.isPlaying && _webCamTexture.didUpdateThisFrame)
@@ -1110,7 +1149,9 @@ namespace AROthello
             if (detected)
             {
                 CheckAndRunCalibration(true);
-                if (boardVisualizer != null)
+                // 手がかかったフレームの盤面は使わない (姿勢だけ更新する)
+                bool handOnBoard = IsHandOnBoard();
+                if (boardVisualizer != null && !handOnBoard)
                 {
                     boardVisualizer.UpdateBoard(_boardState);
                     algMs = boardVisualizer.LastAlgorithmLatencyMs;
@@ -1120,7 +1161,7 @@ namespace AROthello
                 {
                     UpdatePoseFromCorners(imgW, imgH, _corners);
                 }
-                BoardRecognized?.Invoke(_boardState);
+                if (!handOnBoard) BoardRecognized?.Invoke(_boardState);
             }
 
             swTotal.Stop();

@@ -77,7 +77,61 @@ public class NativeOthelloRecognizer : IDisposable
         [Out] float[] outSaturations,
         [Out] float[] outHues
     );
+
+    [DllImport(PLUGIN_NAME, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int OthelloCv_GetLastJudgeInfo(
+        [Out] float[] outInfo,
+        [Out] float[] outGreen
+    );
 #endif
+
+    /// <summary>直近フレームの石の判定に使った基準 (ネイティブの判定は各フレームの盤そのものと比べる)。</summary>
+    public struct JudgeInfo
+    {
+        public float FeltGreen;   // 盤の緑の割合 (G - max(R, B)) / 輝度 の基準 (64 マスの上位 25%)
+        public float GreenCut;    // これより緑の割合が小さい画素は緑でない (緑の画素が半分未満のマスが石)
+        public float FeltBright;  // 空きマスの明るさ
+        public int OccludedCells; // 手がかかっていたマスの数。1 以上なら、そのフレームの盤面は使わない
+        public float NearHandFraction; // 盤のまわり (盤を 15% 広げた範囲) にある手の画素の割合
+        public float GridRowShift; // 盤の線に合わせたマス目の、緑の輪郭からのずれ (段、マス単位。負 = 奥の段が枠に隠れていた)
+        public float GridColShift; // 同じく列のずれ
+        public bool GridFitted;    // 盤の線に合わせられたか (線が見えなければ緑の輪郭のまま)
+
+        /// <summary>盤のまわりの手がこの割合を超えたら、そのフレームの盤面は使わない (ネイティブ側と同じ値)。</summary>
+        public const float NearHandLimit = 0.001f;
+
+        /// <summary>手がマスにかかっているか、盤の縁のまわりにあるか。このフレームの盤面は使わない。</summary>
+        public bool HandSeen => OccludedCells > 0 || NearHandFraction > NearHandLimit;
+    }
+
+    private readonly float[] _judgeInfoBuffer = new float[8];
+
+    /// <summary>直近フレームの判定基準を取得する。エディタでは取得できない (false)。</summary>
+    public bool TryGetLastJudgeInfo(out JudgeInfo info)
+    {
+        info = default;
+#if UNITY_ANDROID && !UNITY_EDITOR
+        try
+        {
+            if (OthelloCv_GetLastJudgeInfo(_judgeInfoBuffer, null) != 1) return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+        info.FeltGreen = _judgeInfoBuffer[0];
+        info.GreenCut = _judgeInfoBuffer[1];
+        info.FeltBright = _judgeInfoBuffer[2];
+        info.OccludedCells = Mathf.RoundToInt(_judgeInfoBuffer[3]);
+        info.NearHandFraction = _judgeInfoBuffer[4];
+        info.GridRowShift = _judgeInfoBuffer[5];
+        info.GridColShift = _judgeInfoBuffer[6];
+        info.GridFitted = _judgeInfoBuffer[7] > 0.5f;
+        return true;
+#else
+        return false;
+#endif
+    }
 
     // 再利用可能な固定長バッファ (GC Alloc ゼロ)
     private readonly int[] _boardBuffer = new int[64];
@@ -157,10 +211,7 @@ public class NativeOthelloRecognizer : IDisposable
             }
         }
         // 初期配置 + サンプル配置
-        outBoard[3, 3] = DiscColor.White;
-        outBoard[4, 4] = DiscColor.White;
-        outBoard[3, 4] = DiscColor.Black;
-        outBoard[4, 3] = DiscColor.Black;
+        // 実験は全試行 空盤スタートなので、エディタのシミュレーションも空盤 (オセロの初期 4 石は置かない)
         outBoard[2, 3] = DiscColor.Black;
         outBoard[5, 4] = DiscColor.White;
 
@@ -395,10 +446,7 @@ public class NativeOthelloRecognizer : IDisposable
                     outBoard[y, x] = DiscColor.None;
                 }
             }
-            outBoard[3, 3] = DiscColor.White;
-            outBoard[4, 4] = DiscColor.White;
-            outBoard[3, 4] = DiscColor.Black;
-            outBoard[4, 3] = DiscColor.Black;
+            // 実験は全試行 空盤スタートなので、エディタのシミュレーションも空盤 (オセロの初期 4 石は置かない)
 
             if (hasDebug && _yuvDebugPixels != null)
             {
@@ -500,10 +548,7 @@ public class NativeOthelloRecognizer : IDisposable
                 outBoard[y, x] = DiscColor.None;
             }
         }
-        outBoard[3, 3] = DiscColor.White;
-        outBoard[4, 4] = DiscColor.White;
-        outBoard[3, 4] = DiscColor.Black;
-        outBoard[4, 3] = DiscColor.Black;
+        // 実験は全試行 空盤スタートなので、エディタのシミュレーションも空盤 (オセロの初期 4 石は置かない)
 
         if (hasDebug && _nativeDebugByteBuffer != null && debugPtr != IntPtr.Zero)
         {
