@@ -100,6 +100,8 @@ namespace AROthello.Experiment
         public int TotalErrorCount;
         /// <summary>開始前チェックを実験者が省略して開始した場合 true</summary>
         public bool InitialCheckOverridden;
+        /// <summary>手動計測の試行 (紙の比較条件など)。Steps は空、誤り回数は測っていない。</summary>
+        public bool IsManual;
         public List<StepResult> Steps = new List<StepResult>();
     }
 }

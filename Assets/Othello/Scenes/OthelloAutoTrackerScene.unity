@@ -3158,7 +3158,7 @@ MonoBehaviour:
   autoCalibrationDots: 1
   conditions:
   - AR
-  - "\u6BD4\u8F03\u6761\u4EF6"
+  - PAPER
   autoEvaluateDelaySec: 1.5
   failReasons:
   - "\u7F6E\u304D\u9593\u9055\u3044"
@@ -3305,7 +3305,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: AROthello.Experiment::AROthello.Experiment.InstructionLoader
   jsonFiles:
-  - Instructions/sample_pack.json
+  - Instructions/paper_trials_standard24.json
   loadOnStart: 1
   initialPatternId: 
 --- !u!4 &694272805

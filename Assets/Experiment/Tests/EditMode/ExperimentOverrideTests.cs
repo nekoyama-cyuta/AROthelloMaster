@@ -440,7 +440,7 @@ namespace AROthello.Experiment.Tests
             Assert.AreEqual("位置合わせを始める", panel.Labels["primary"].text);
             panel.Buttons["primary"].onClick.Invoke();
             Assert.AreEqual(ExperimentState.Calibration, _sm.State);
-            Assert.AreEqual("位置OK・初期配置へ", panel.Labels["primary"].text, "plain label follows the state");
+            Assert.AreEqual("位置OK・空盤の確認へ", panel.Labels["primary"].text, "plain label follows the state");
             panel.Buttons["primary"].onClick.Invoke();
             Assert.AreEqual(ExperimentState.InitialBoardCheck, _sm.State);
             Assert.AreEqual("確認をとばして次へ", panel.Labels["force"].text);

@@ -175,8 +175,41 @@ namespace AROthello.Experiment.Tests
         }
 
         [Test]
-        public void Presenter_InitialCheck_ShowsStonesToPlaceAndRemove()
+        public void Presenter_InitialCheck_ShowsNothingOnTheGlasses_ByDefault()
         {
+            // 全試行 空盤スタート: グラスには初期配置の目印も「初期配置 あと n」も出さない
+            Assert.IsTrue(_sm.LoadPattern(Pattern()));
+            _sm.BeginCalibration();
+            _sm.CompleteCalibration(0);
+            _board.Set(4, 4, StoneColor.Black); // 残っている石
+            Feed(0, 0);
+
+            GuideViewState v = _presenter.View;
+            Assert.AreEqual(ExperimentState.InitialBoardCheck, v.State);
+            Assert.AreEqual(1, _sm.LastInitialMismatches.Count, "the operator still sees the stone to remove");
+            Assert.AreEqual(0, v.Markers.Count);
+            Assert.AreEqual("", v.ProgressText);
+        }
+
+        [Test]
+        public void Presenter_ManualTiming_ShowsNothingOnTheGlasses()
+        {
+            _sm.ManualTiming = true;
+            Assert.IsTrue(_sm.LoadPattern(Pattern()));
+            _sm.BeginCalibration();
+            _sm.CompleteCalibration(0);
+            Assert.AreEqual(ExperimentState.Setup, _sm.State, "paper: no board check");
+            Assert.IsTrue(_sm.StartTrial(1.0));
+            Assert.AreEqual(0, _presenter.View.Markers.Count, "the subject is not wearing the glasses");
+            Assert.AreEqual("", _presenter.View.ProgressText);
+            Assert.IsTrue(_sm.CompleteManually(5.0));
+            Assert.AreEqual("", _presenter.View.ProgressText, "no 完了 either");
+        }
+
+        [Test]
+        public void Presenter_InitialCheck_ShowsStonesToPlaceAndRemove_WhenEnabled()
+        {
+            _presenter.ShowSetupGuide = true;
             Assert.IsTrue(_sm.LoadPattern(Pattern(
                 new InstructionStone { col = 0, row = 0, coord = "A1", color = "W" },
                 new InstructionStone { col = 7, row = 7, coord = "H8", color = "B" })));

@@ -14,7 +14,7 @@ namespace AROthello.Experiment
     public class InstructionLoader : MonoBehaviour
     {
         [Tooltip("StreamingAssets からの相対パス。単一パターン JSON とパック JSON のどちらでもよい。")]
-        [SerializeField] private string[] jsonFiles = { "Instructions/sample_pack.json" };
+        [SerializeField] private string[] jsonFiles = { "Instructions/paper_trials_standard24.json" };
 
         [Tooltip("Start 時に自動で読み込む")]
         [SerializeField] private bool loadOnStart = true;

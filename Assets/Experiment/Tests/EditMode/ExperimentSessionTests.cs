@@ -44,13 +44,14 @@ namespace AROthello.Experiment.Tests
             {
                 patternId = id,
                 difficulty = 1,
-                stepCount = 3,
+                stepCount = 4,
                 initialStones = new InstructionStone[0],
                 steps = new[]
                 {
                     new InstructionStep { step = 1, col = 3, row = 2, coord = "D3", color = "B" },
                     new InstructionStep { step = 2, col = 2, row = 3, coord = "C4", color = "W" },
-                    new InstructionStep { step = 3, col = 5, row = 4, coord = "F5", color = "B" }
+                    new InstructionStep { step = 3, col = 5, row = 4, coord = "F5", color = "B" },
+                    new InstructionStep { step = 4, col = 6, row = 5, coord = "G6", color = "W" }
                 }
             };
         }
@@ -296,7 +297,7 @@ namespace AROthello.Experiment.Tests
 
         private void FinishTrial(ExperimentOperator op, double[] now)
         {
-            for (int i = 0; i < 3; i++) { now[0] += 1.0; Assert.IsTrue(op.ForceAdvance()); }
+            for (int i = 0; i < _sm.StepTotal; i++) { now[0] += 1.0; Assert.IsTrue(op.ForceAdvance()); }
             Assert.AreEqual(OperatorStep.Completed, op.Step);
         }
 
@@ -461,7 +462,7 @@ namespace AROthello.Experiment.Tests
             var canvasGo = Track(new GameObject("Canvas", typeof(Canvas)));
             ExperimentOperatorPanel panel = Track(new GameObject("Panel")).AddComponent<ExperimentOperatorPanel>();
             panel.Initialize(op, canvasGo.GetComponent<Canvas>());
-            panel.SetConditions("AR", "比較条件");
+            panel.SetConditions("AR", "VR");
 
             panel.Buttons["primary"].onClick.Invoke();
             panel.Buttons["primary"].onClick.Invoke();
@@ -482,8 +483,8 @@ namespace AROthello.Experiment.Tests
             Assert.IsTrue(panel.Buttons["primary"].interactable);
 
             panel.Buttons["cond_1"].onClick.Invoke();
-            Assert.AreEqual("比較条件", op.Metadata.condition);
-            Assert.AreEqual("S01-比較条件-T01", op.Metadata.experimentId);
+            Assert.AreEqual("VR", op.Metadata.condition);
+            Assert.AreEqual("S01-VR-T01", op.Metadata.experimentId);
             panel.Buttons["trial_plus"].onClick.Invoke();
             Assert.AreEqual(2, op.Metadata.order);
             panel.Buttons["trial_minus"].onClick.Invoke();
@@ -504,7 +505,7 @@ namespace AROthello.Experiment.Tests
             Assert.AreEqual("試行を始める", panel.Labels["primary"].text);
             panel.Buttons["primary"].onClick.Invoke();
             Assert.AreEqual(OperatorStep.Running, panel.ShownStep);
-            for (int i = 0; i < 3; i++) { now[0] += 1; panel.Buttons["force"].onClick.Invoke(); }
+            for (int i = 0; i < 4; i++) { now[0] += 1; panel.Buttons["force"].onClick.Invoke(); }
             Assert.AreEqual(OperatorStep.Completed, panel.ShownStep);
 
             // 評価
@@ -529,14 +530,14 @@ namespace AROthello.Experiment.Tests
             panel.Buttons["primary"].onClick.Invoke();
             Assert.AreEqual(OperatorStep.InitialBoardCheck, panel.ShownStep, "next trial starts at the initial board");
 
-            StringAssert.Contains("S01-比較条件-T01", ReadFile(ExperimentRecordStore.EvaluationFileName));
+            StringAssert.Contains("S01-VR-T01", ReadFile(ExperimentRecordStore.EvaluationFileName));
             StringAssert.Contains(",3,低い,", ReadFile(ExperimentRecordStore.QuestionnaireFileName));
 
             // 次の試行の実験ID と、⋯ メニューからの削除 (2 回押し)
             Feed(now[0], now[0] + 0.5);
             panel.RefreshAll();
             Assert.AreEqual(OperatorStep.Setup, panel.ShownStep);
-            Assert.AreEqual("S01-比較条件-T02", op.Metadata.experimentId);
+            Assert.AreEqual("S01-VR-T02", op.Metadata.experimentId);
             panel.Buttons["subject_more_S01"].onClick.Invoke();
             panel.Buttons["menu_delete"].onClick.Invoke();
             Assert.IsNotNull(op.SelectedSubject, "first press only arms the delete");
@@ -649,7 +650,7 @@ namespace AROthello.Experiment.Tests
             Assert.AreEqual(RecordingStatus.Off, rc.Status);
             Assert.AreEqual(1, cam.StopCount);
             Assert.AreEqual("S01-AR-T01.mp4", rc.LastResult.FileName);
-            Assert.AreEqual(5.0, rc.LastResult.DurationSec, 1e-9);
+            Assert.AreEqual(6.0, rc.LastResult.DurationSec, 1e-9, "includes the step back; 4 steps");
             Assert.IsFalse(rc.LastResult.FellBack);
             Assert.AreEqual("S01-AR-T01.mp4", rc.VideoFileFor("S01-AR-T01"));
 
@@ -764,12 +765,12 @@ namespace AROthello.Experiment.Tests
             panel.RefreshAll();
             Assert.AreEqual("録画中 0:12", pill.Find("Text").GetComponent<Text>().text);
 
-            for (int i = 0; i < 3; i++) { now[0] += 1; panel.Buttons["force"].onClick.Invoke(); }
+            for (int i = 0; i < 4; i++) { now[0] += 1; panel.Buttons["force"].onClick.Invoke(); }
             Assert.IsFalse(pill.gameObject.activeSelf);
             Transform row = canvasGo.transform.Find(ExperimentOperatorPanel.RootName + "/StepCard/Body/Body_Completed/Recording");
             Assert.IsTrue(row.gameObject.activeSelf);
             StringAssert.Contains("S01-AR-T01.mp4", row.Find("Text").GetComponent<Text>().text);
-            StringAssert.Contains("0:15", row.Find("Text").GetComponent<Text>().text);
+            StringAssert.Contains("0:16", row.Find("Text").GetComponent<Text>().text);
             rc.Dispose();
             rec.Dispose();
             op.Dispose();
@@ -803,6 +804,253 @@ namespace AROthello.Experiment.Tests
             Assert.IsTrue(!panel.Buttons.TryGetValue("dialog_ok", out Button ok) || ok == null, "the history has only a close button");
             panel.Buttons["dialog_cancel"].onClick.Invoke();
             Assert.IsFalse(panel.IsDialogOpen);
+            rec.Dispose();
+            op.Dispose();
+        }
+    
+
+        // ---------------- 紙ジェネレーターのパターン・自動の切り替え・練習・紙の比較条件 ----------------
+
+        private static InstructionLibrary PaperLibrary()
+        {
+            string path = Path.Combine(Application.streamingAssetsPath, "Instructions", "paper_trials_standard24.json");
+            var lib = new InstructionLibrary();
+            InstructionParseResult r = lib.AddJson(File.ReadAllText(path, Encoding.UTF8), "paper_trials_standard24.json");
+            CollectionAssert.IsEmpty(r.Errors, string.Join("\n", r.Errors));
+            return lib;
+        }
+
+        [Test]
+        public void PaperTrials_Json_Loads24EmptyBoardPatterns_WithGeneratorIdsAndCoordinates()
+        {
+            InstructionLibrary lib = PaperLibrary();
+            Assert.AreEqual(24, lib.Count);
+            const string idFormat = @"^PTN-L[1-3]-S(3|5|10|15)-[AB]-R(0|90)-M0$";
+            foreach (InstructionPatternData p in lib.Patterns)
+            {
+                StringAssert.IsMatch(idFormat, p.patternId);
+                Assert.IsFalse(p.HasInitialStones, "every trial starts from an empty board");
+                Assert.AreEqual(p.stepCount, p.steps.Length);
+                foreach (InstructionStep st in p.steps)
+                {
+                    bool corner = (st.col == 0 || st.col == 7) && (st.row == 0 || st.row == 7);
+                    Assert.IsFalse(corner, $"{p.patternId} uses a corner {st.coord}");
+                }
+            }
+            InstructionPatternData first = lib.GetById("PTN-L1-S3-A-R0-M0");
+            Assert.AreEqual(1, first.difficulty);
+            Assert.AreEqual("Lv.1 単色近傍", first.lvName);
+            Assert.AreEqual("A", first.setCode);
+            Assert.IsTrue(first.IsPractice);
+            Assert.AreEqual(3, first.steps[0].col);
+            Assert.AreEqual(2, first.steps[0].row);
+            Assert.AreEqual("D3", first.steps[0].coord, "c=3, r=2 is D3 as on the paper sheet");
+            Assert.AreEqual("B", first.steps[0].color);
+            InstructionPatternData two = lib.GetById("PTN-L3-S3-A-R0-M0");
+            Assert.AreEqual("W", two.steps[1].color, "two-colour patterns keep the white stones");
+            Assert.AreEqual("Lv.1 単色近傍 ・ 3 手（練習）", ExperimentOperatorPanel.PatternSummary(first));
+            Assert.AreEqual("Lv.2 単色分散 ・ 10 手（本番）", ExperimentOperatorPanel.PatternSummary(lib.GetById("PTN-L2-S10-B-R90-M0")));
+        }
+
+        [Test]
+        public void NextInSequence_GoesPractice3_5_10_15_ThenNextLevel_InTheSameSet()
+        {
+            InstructionLibrary lib = PaperLibrary();
+            string[] expected =
+            {
+                "PTN-L1-S3-A-R0-M0", "PTN-L1-S5-A-R0-M0", "PTN-L1-S10-A-R0-M0", "PTN-L1-S15-A-R0-M0",
+                "PTN-L2-S3-A-R0-M0", "PTN-L2-S5-A-R0-M0", "PTN-L2-S10-A-R0-M0", "PTN-L2-S15-A-R0-M0",
+                "PTN-L3-S3-A-R0-M0", "PTN-L3-S5-A-R0-M0", "PTN-L3-S10-A-R0-M0", "PTN-L3-S15-A-R0-M0"
+            };
+            InstructionPatternData p = lib.GetById(expected[0]);
+            for (int i = 1; i < expected.Length; i++)
+            {
+                p = ExperimentOperator.NextInSequence(lib, p);
+                Assert.AreEqual(expected[i], p?.patternId);
+            }
+            Assert.IsNull(ExperimentOperator.NextInSequence(lib, p), "nothing after Lv.3 15 steps");
+            Assert.AreEqual("PTN-L1-S5-B-R90-M0", ExperimentOperator.NextInSequence(lib, lib.GetById("PTN-L1-S3-B-R90-M0")).patternId, "set B stays in set B");
+        }
+
+        private (ExperimentOperator op, ExperimentLogRecorder rec, double[] now) CreatePaperSession(string firstPattern)
+        {
+            InstructionLibrary lib = PaperLibrary();
+            Assert.IsTrue(lib.Select(firstPattern));
+            double[] now = { 0 };
+            var meta = new TrialMetadata { condition = "AR" };
+            var op = new ExperimentOperator(_sm, lib, meta, () => now[0])
+            {
+                Store = new ExperimentRecordStore(_dir),
+                WallClock = () => new DateTime(2026, 11, 28, 10, 0, 0)
+            };
+            var rec = new ExperimentLogRecorder(_sm, new FileTrialLogSink(_dir), () => new DateTime(2026, 11, 28, 10, 0, 0)) { Metadata = meta };
+            op.Recorder = rec;
+            op.LoadSelectedPattern();
+            return (op, rec, now);
+        }
+
+        [Test]
+        public void Practice_SkipsSurvey_AndPatternAutoAdvancesToTheMainTrial()
+        {
+            var (op, rec, now) = CreatePaperSession("PTN-L1-S3-A-R0-M0");
+            RunToSetup(op, now);
+            op.AddSubject("山田");
+            Assert.IsTrue(op.StartTrial());
+            FinishTrial(op, now);
+            Assert.IsTrue(op.BeginEvaluation());
+            op.SetResult(true);
+            Assert.IsTrue(op.SkipsSurvey, "practice (3 steps)");
+            Assert.AreEqual("記録して次の試行へ", op.PrimaryActionLabel);
+            Assert.IsTrue(op.PrimaryAction());
+            Assert.AreEqual(OperatorStep.InitialBoardCheck, op.Step, "no survey after practice");
+            Assert.IsFalse(File.Exists(Path.Combine(_dir, ExperimentRecordStore.QuestionnaireFileName)));
+            Assert.AreEqual("PTN-L1-S5-A-R0-M0", _sm.Pattern.patternId, "practice 3 -> main 5");
+
+            // 本番 (5 手) のあとはアンケートが出る
+            RunToSetup(op, now);
+            op.StartTrial();
+            FinishTrial(op, now);
+            op.BeginEvaluation();
+            op.SetResult(true);
+            Assert.IsFalse(op.SkipsSurvey);
+            op.PrimaryAction();
+            Assert.AreEqual(OperatorStep.Survey, op.Step);
+            op.SetAnswer(5);
+            op.PrimaryAction();
+            Assert.AreEqual("PTN-L1-S10-A-R0-M0", _sm.Pattern.patternId, "main 5 -> 10");
+            rec.Dispose();
+            op.Dispose();
+        }
+
+        [Test]
+        public void Paper_SkipsCameraChecks_TimesWithManualStartAndComplete_AndRecordsEverything()
+        {
+            var (op, rec, now) = CreatePaperSession("PTN-L1-S5-A-R0-M0");
+            Assert.IsTrue(op.SetCondition(ExperimentOperator.PaperCondition));
+            Assert.IsTrue(op.IsPaper);
+            Assert.AreEqual("紙の試行を準備する", op.PrimaryActionLabel);
+            Assert.IsTrue(op.PrimaryAction());
+            Assert.AreEqual(OperatorStep.Setup, op.Step, "no calibration and no empty-board check");
+
+            _board.Set(3, 3, StoneColor.Black); // カメラに何が映っても無視する
+            Feed(0, 1.0);
+            Assert.AreEqual(OperatorStep.Setup, op.Step);
+            op.AddSubject("佐藤");
+            Assert.AreEqual("S01-PAPER-T01", op.Metadata.experimentId);
+            Assert.AreEqual("開始（時間を測る）", op.PrimaryActionLabel);
+            now[0] = 10.0;
+            Assert.IsTrue(op.PrimaryAction());
+            Assert.AreEqual(OperatorStep.Running, op.Step);
+            Assert.AreEqual("完了（時間を止める）", op.PrimaryActionLabel);
+            Assert.IsTrue(op.CanPrimaryAction);
+            Feed(10.0, 12.0);
+            Assert.AreEqual(OperatorStep.Running, op.Step, "board frames never complete a paper trial");
+            now[0] = 42.5;
+            Assert.AreEqual(32.5, op.ElapsedSec, 1e-6);
+            Assert.IsTrue(op.PrimaryAction());
+            Assert.AreEqual(OperatorStep.Completed, op.Step);
+            Assert.IsTrue(op.LastTrial.IsManual);
+            Assert.AreEqual(32.5, op.LastTrial.TotalTimeSec, 1e-6);
+            Assert.AreEqual(0, op.LastTrial.Steps.Count);
+            StringAssert.Contains(ExperimentCsv.ManualTimingNote, rec.LastLog.SummaryRow);
+            StringAssert.Contains("S01-PAPER-T01", rec.LastLog.SummaryRow);
+
+            op.BeginEvaluation();
+            op.SetResult(true);
+            op.PrimaryAction();
+            Assert.AreEqual(OperatorStep.Survey, op.Step, "main paper trials get the survey too");
+            op.SetAnswer(4);
+            op.PrimaryAction();
+            Assert.AreEqual(OperatorStep.Setup, op.Step, "the next paper trial goes straight to the experiment ID");
+            Assert.AreEqual("PTN-L1-S10-A-R0-M0", _sm.Pattern.patternId);
+            Assert.AreEqual(2, op.Metadata.order);
+            StringAssert.Contains("S01-PAPER-T01", ReadFile(ExperimentRecordStore.EvaluationFileName));
+            StringAssert.Contains("S01-PAPER-T01", ReadFile(ExperimentRecordStore.QuestionnaireFileName));
+
+            // AR に戻すと、グラスをかけ直すので位置合わせから
+            Assert.IsTrue(op.SetCondition("AR"));
+            Assert.AreEqual(OperatorStep.Calibration, op.Step);
+            Assert.IsFalse(_sm.ManualTiming);
+            rec.Dispose();
+            op.Dispose();
+        }
+
+        [Test]
+        public void Paper_ChosenDuringTheBoardCheck_JumpsToSetup_AndCannotChangeWhileRunning()
+        {
+            var (op, rec, now) = CreatePaperSession("PTN-L2-S5-A-R0-M0");
+            op.PrimaryAction();
+            op.PrimaryAction();
+            Assert.AreEqual(OperatorStep.InitialBoardCheck, op.Step);
+            op.SetCondition("PAPER");
+            Assert.AreEqual(OperatorStep.Setup, op.Step);
+            op.AddSubject("山田");
+            op.StartTrial();
+            Assert.IsFalse(op.SetCondition("AR"), "locked while running");
+            Assert.IsTrue(op.IsPaper);
+            Assert.IsTrue(op.ForceAdvance(), "the override button completes a paper trial");
+            Assert.AreEqual(OperatorStep.Completed, op.Step);
+            rec.Dispose();
+            op.Dispose();
+        }
+
+        [Test]
+        public void Panel_PaperTrial_ShowsTimerAndACompleteButton()
+        {
+            var (op, rec, now) = CreatePaperSession("PTN-L1-S5-A-R0-M0");
+            var canvasGo = Track(new GameObject("Canvas", typeof(Canvas)));
+            ExperimentOperatorPanel panel = Track(new GameObject("Panel")).AddComponent<ExperimentOperatorPanel>();
+            panel.Initialize(op, canvasGo.GetComponent<Canvas>());
+            Assert.AreEqual("比較条件（紙）", panel.Labels["cond_1"].text);
+
+            panel.Buttons["primary"].onClick.Invoke(); // 位置合わせ
+            panel.Buttons["primary"].onClick.Invoke(); // 空盤の確認
+            Assert.AreEqual(OperatorStep.InitialBoardCheck, panel.ShownStep);
+            panel.Buttons["cond_1"].onClick.Invoke();
+            Assert.AreEqual(OperatorStep.Setup, panel.ShownStep);
+            Assert.AreEqual("PAPER", op.Metadata.condition);
+            op.AddSubject("山田");
+            panel.RefreshAll();
+            Assert.AreEqual("開始（時間を測る）", panel.Labels["primary"].text);
+            now[0] = 3.0;
+            panel.Buttons["primary"].onClick.Invoke();
+            Assert.AreEqual(OperatorStep.Running, panel.ShownStep);
+            Assert.AreEqual("完了（時間を止める）", panel.Labels["force"].text);
+            Assert.IsFalse(panel.Buttons["back"].gameObject.activeSelf, "no step back on paper");
+            now[0] = 15.0;
+            panel.RefreshAll();
+            panel.Buttons["force"].onClick.Invoke();
+            Assert.AreEqual(OperatorStep.Completed, panel.ShownStep);
+            Assert.AreEqual(12.0, op.LastTrial.TotalTimeSec, 1e-6);
+            rec.Dispose();
+            op.Dispose();
+        }
+
+        [Test]
+        public void Panel_EmptyBoardCheck_ListsStonesToTakeAway()
+        {
+            var (op, rec, now) = CreatePaperSession("PTN-L1-S5-A-R0-M0");
+            var canvasGo = Track(new GameObject("Canvas", typeof(Canvas)));
+            ExperimentOperatorPanel panel = Track(new GameObject("Panel")).AddComponent<ExperimentOperatorPanel>();
+            panel.Initialize(op, canvasGo.GetComponent<Canvas>());
+            panel.Buttons["primary"].onClick.Invoke();
+            Assert.AreEqual("位置OK・空盤の確認へ", panel.Labels["primary"].text);
+            panel.Buttons["primary"].onClick.Invoke();
+            _board.Set(3, 2, StoneColor.Black);
+            _board.Set(4, 4, StoneColor.White);
+            Feed(0, 0.2);
+            panel.RefreshAll();
+            Transform body = canvasGo.GetComponentsInChildren<Transform>(true).First(t => t.name == "Body_InitialBoardCheck");
+            Text[] texts = body.GetComponentsInChildren<Text>(true);
+            Assert.IsTrue(texts.Any(t => t.text == "石が 2 個残っています"));
+            Assert.IsTrue(texts.Any(t => t.text == "黒石をとる"));
+            Assert.IsTrue(texts.Any(t => t.text == "白石をとる"));
+            Assert.IsFalse(texts.Any(t => t.text.Contains("を置く")), "never asks to place stones");
+
+            _board.Set(3, 2, StoneColor.None);
+            _board.Set(4, 4, StoneColor.None);
+            Feed(0.3, 0.8);
+            Assert.AreEqual(OperatorStep.Setup, op.Step, "an empty board moves on by itself");
             rec.Dispose();
             op.Dispose();
         }

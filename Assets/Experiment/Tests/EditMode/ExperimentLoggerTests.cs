@@ -320,10 +320,11 @@ namespace AROthello.Experiment.Tests
             Assert.IsTrue(_sm.LoadPattern(Pattern()));
             _sm.BeginCalibration();
             _sm.CompleteCalibration(0);
-            foreach (double t in new[] { 0.0, 0.4 }) _sm.ProcessBoard(_board, t);
-            _board.Set(3, 2, StoneColor.Black); foreach (double t in new[] { 1.0, 1.4 }) _sm.ProcessBoard(_board, t);
-            _board.Set(2, 3, StoneColor.White); foreach (double t in new[] { 2.0, 2.4 }) _sm.ProcessBoard(_board, t);
-            _board.Set(5, 4, StoneColor.Black); foreach (double t in new[] { 3.0, 3.4 }) _sm.ProcessBoard(_board, t);
+            // フレームの間隔は MaxFrameGapSec (0.25 秒) 以内にする (それより空くと待ち時間を数え直す)
+            foreach (double t in new[] { 0.0, 0.2, 0.4 }) _sm.ProcessBoard(_board, t);
+            _board.Set(3, 2, StoneColor.Black); foreach (double t in new[] { 1.0, 1.2, 1.4 }) _sm.ProcessBoard(_board, t);
+            _board.Set(2, 3, StoneColor.White); foreach (double t in new[] { 2.0, 2.2, 2.4 }) _sm.ProcessBoard(_board, t);
+            _board.Set(5, 4, StoneColor.Black); foreach (double t in new[] { 3.0, 3.2, 3.4 }) _sm.ProcessBoard(_board, t);
         }
 
         // ---------------- 異常値フラグ・書式 ----------------

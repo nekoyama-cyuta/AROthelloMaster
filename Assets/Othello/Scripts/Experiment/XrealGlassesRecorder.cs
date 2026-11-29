@@ -52,6 +52,7 @@ namespace AROthello
                         RecordingSource actual = source;
                         BlenderBase blender = capture.GetContext()?.GetBlender();
                         if (blender != null) actual = FromBlendMode(blender.BlendMode);
+                        AlignCaptureCameras(capture, actual);
                         capture.StartRecordingAsync(path, started =>
                         {
                             _starting = false;
@@ -94,6 +95,37 @@ namespace AROthello
                 Cleanup();
                 Debug.LogWarning($"[XrealGlassesRecorder] stop failed: {ex.Message}");
                 onStopped?.Invoke(false, ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// SDK の録画用プレハブ (XREALRecorderBehaviour) は、AR を描くカメラ (CaptureCamera) も、
+        /// カメラ映像を貼る板の大きさを決めるカメラ (RGBCamera) も「左目のディスプレイ」の位置と画角になっている。
+        /// そのため RGB カメラの映像が左目の画角に引き伸ばされ、AR とは別の視点・画角で重なって大きくずれる
+        /// (旧 NRSDK のプレハブは両方とも RGB カメラだった)。
+        /// カメラ映像を使う録画では両方を RGB カメラの位置と画角に切り替え、映像と AR が同じ視点で重なるようにする。
+        /// AR 表示だけの録画は、SDK の既定どおり左目の視点に戻す。
+        /// </summary>
+        private static void AlignCaptureCameras(XREALVideoCapture capture, RecordingSource source)
+        {
+            XREALComponent view = source == RecordingSource.VirtualOnly
+                ? XREALComponent.XREAL_COMPONENT_DISPLAY_LEFT
+                : XREALComponent.XREAL_COMPONENT_RGB_CAMERA;
+            try
+            {
+                CaptureBehaviourBase behaviour = capture.GetContext()?.GetBehaviour();
+                if (behaviour == null) return;
+                foreach (Camera cam in new[] { behaviour.CaptureCamera, behaviour.RGBCamera })
+                {
+                    if (cam == null) continue;
+                    XREALCameraInitializer init = cam.GetComponent<XREALCameraInitializer>();
+                    if (init != null) init.SwitchToEyeParam(view);
+                }
+                Debug.Log($"[XrealGlassesRecorder] capture cameras use {view}");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[XrealGlassesRecorder] could not align the virtual camera: {ex.Message}");
             }
         }
 

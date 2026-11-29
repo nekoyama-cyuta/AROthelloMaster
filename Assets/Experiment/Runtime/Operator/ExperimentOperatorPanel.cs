@@ -66,8 +66,8 @@ namespace AROthello.Experiment
         [SerializeField] private bool autoCalibrationDots = true;
 
         [Header("実験ID・評価・アンケート")]
-        [Tooltip("実験ID の手順で選べる条件")]
-        [SerializeField] private string[] conditions = { "AR", "比較条件" };
+        [Tooltip("実験ID の手順で選べる条件コード。PAPER (または「紙」「比較」を含む名前) は紙の比較条件として、カメラ認識なしの手動計測になる")]
+        [SerializeField] private string[] conditions = { "AR", ExperimentOperator.PaperCondition };
         [Tooltip("完了の画面をこの秒数出したら自動で評価に進む (0 なら自動で進めない)")]
         [SerializeField, Min(0f)] private float autoEvaluateDelaySec = 1.5f;
         [Tooltip("失敗の理由の選択肢")]
@@ -102,7 +102,15 @@ namespace AROthello.Experiment
         private const float Pill = -1f;
 
         private static readonly string[] BasisNames = { "自分から見た向き", "盤の向き", "部屋の向き" };
-        private static readonly string[] StageNames = { "位置合わせ", "初期配置", "実験ID", "試行", "完了", "評価" };
+        private static readonly string[] StageNames = { "位置合わせ", "空盤の確認", "実験ID", "試行", "完了", "評価" };
+
+        /// <summary>条件ボタンの表示名 (PAPER → 比較条件（紙）)。</summary>
+        public static string ConditionLabel(string condition) =>
+            ExperimentOperator.IsPaperCondition(condition) ? "比較条件（紙）" : condition ?? "";
+
+        /// <summary>パターンの 2 行目 (例: "Lv.1 単色近傍 ・ 3 手（練習）")。</summary>
+        public static string PatternSummary(InstructionPatternData p) =>
+            p == null ? "" : $"{p.LevelName} ・ {p.stepCount} 手（{(p.IsPractice ? "練習" : "本番")}）";
         private static readonly (TrackingAxis axis, string label)[] AxisRows =
         {
             (TrackingAxis.Height, "上下に動かしたとき"),
@@ -137,6 +145,8 @@ namespace AROthello.Experiment
         private Text _stateText, _trackText, _viewTag, _viewEmptyText, _boardInfo, _headline, _stepName, _stepNext;
         private Text _idlePattern, _idleChip1, _idleChip2, _idleNote, _calibReadout, _checkCount, _checkNote;
         private Text _runProgress, _runNext, _runError, _runStat1, _runStat2, _doneTime, _doneErrors, _doneForced, _doneNote;
+        private Text _runNextLabel, _runPaperNote;
+        private GameObject _runBarBg, _nextStoneRim;
         private GameObject _recPill, _recRow;
         private Image _recPillBg, _recPillStroke, _recPillDot, _recRowBg, _recRowStroke;
         private Text _recPillText, _recRowText, _recHint, _recStoreText, _recFreeText;
@@ -645,9 +655,9 @@ namespace AROthello.Experiment
             switch (step)
             {
                 case OperatorStep.Calibration: chip = ("位置合わせ中", ColCyan); break;
-                case OperatorStep.InitialBoardCheck: chip = ("初期配置の確認中", ColWarn); break;
+                case OperatorStep.InitialBoardCheck: chip = ("空盤を確認中", ColWarn); break;
                 case OperatorStep.Setup: chip = ("実験IDの設定中", ColViolet); break;
-                case OperatorStep.Running: chip = ("試行中", ColOk); break;
+                case OperatorStep.Running: chip = (_operator.IsPaper ? "紙で試行中" : "試行中", ColOk); break;
                 case OperatorStep.Completed: chip = ("完了", ColAccent); break;
                 case OperatorStep.Evaluation: chip = ("評価中", ColAccent); break;
                 case OperatorStep.Survey: chip = ("アンケート中", ColAccent); break;
@@ -671,7 +681,7 @@ namespace AROthello.Experiment
             SetLabel("settings", IsOpen ? "閉じる" : "設定");
 
             InstructionPatternData p = _operator.Library.Current ?? _operator.StateMachine.Pattern;
-            _boardInfo.text = p != null ? $"パターン  <b><color=#E9EEF6>{p.patternId}</color></b>\n{p.stepCount} 手・難易度 {p.difficulty}" : "パターンなし";
+            _boardInfo.text = p != null ? $"<b><color=#E9EEF6>{p.patternId}</color></b>\n{PatternSummary(p)}" : "パターンなし";
         }
 
         /// <summary>上部バーの「録画中」。試行中に録画している (または失敗した) ときだけ出す。</summary>
@@ -769,7 +779,7 @@ namespace AROthello.Experiment
             _stepName.text = current < 0 ? "準備" : $"STEP <color=#A9C1FF>{current + 1}</color> / {StageNames.Length} ・ {StageNames[current]}";
             _stepNext.text = current < 0 ? "次: 位置合わせ"
                 : current < StageNames.Length - 1 ? $"次: {StageNames[current + 1]}"
-                : step == OperatorStep.Evaluation && _operator.Questionnaire != null && _operator.Questionnaire.Count > 0 ? "次: アンケート" : "次: 次の試行";
+                : step == OperatorStep.Evaluation && !_operator.SkipsSurvey ? "次: アンケート" : "次: 次の試行";
         }
 
         private void RefreshStepCard(ExperimentStateMachine sm, OperatorStep step)
@@ -787,27 +797,33 @@ namespace AROthello.Experiment
             bool armed = _resetArmedUntil > 0 && Time.unscaledTime <= _resetArmedUntil;
             SetLabel("reset", armed ? "もう一度押すとやり直し" : "最初からやり直す");
             SetButtonColor("reset", armed ? new Color(ColNg.r, ColNg.g, ColNg.b, 0.45f) : new Color(ColNg.r, ColNg.g, ColNg.b, 0.12f));
-            SetLabel("force", step == OperatorStep.InitialBoardCheck ? "確認をとばして次へ" : "認識を待たず次へ");
+            bool paperRun = step == OperatorStep.Running && _operator.IsPaper;
+            SetLabel("force", paperRun ? "完了（時間を止める）" : step == OperatorStep.InitialBoardCheck ? "確認をとばして次へ" : "認識を待たず次へ");
+            SetButtonColor("force", paperRun ? ColOk : new Color(ColWarn.r, ColWarn.g, ColWarn.b, 0.12f));
+            if (_labels.TryGetValue("force", out Text forceText)) forceText.color = paperRun ? Color.white : Hex("#FFD08F");
             if (Buttons.TryGetValue("back", out Button back))
             {
-                back.gameObject.SetActive(step == OperatorStep.Running);
+                // 紙の試行は手順を見ていないので「1手戻る」は無い
+                back.gameObject.SetActive(step == OperatorStep.Running && !paperRun);
                 back.interactable = sm.CurrentStepIndex > 0;
             }
             if (Buttons.TryGetValue("force", out Button force))
             {
-                // 初期配置の確認中は「1手戻る」が無いので左へ広げる
-                ((RectTransform)force.transform).anchorMin = new Vector2(step == OperatorStep.Running ? 0.26f : 0f, 0f);
+                // 空盤の確認中・紙の試行中は「1手戻る」が無いので左へ広げる
+                ((RectTransform)force.transform).anchorMin = new Vector2(step == OperatorStep.Running && !paperRun ? 0.26f : 0f, 0f);
             }
 
             InstructionPatternData pattern = _operator.Library.Current ?? sm.Pattern;
             switch (step)
             {
                 case OperatorStep.Idle:
-                    _headline.text = "準備ができたら位置合わせを始めます";
+                    _headline.text = _operator.IsPaper ? "紙の試行を準備します" : "準備ができたら位置合わせを始めます";
                     _idlePattern.text = pattern != null ? pattern.patternId : "パターンなし";
-                    _idleChip1.text = pattern != null ? $"{pattern.stepCount} 手" : "-";
-                    _idleChip2.text = pattern != null ? $"難易度 {pattern.difficulty}" : "-";
-                    _idleNote.text = pattern != null ? "被験者は「実験ID」の手順で選びます。" : "<color=#FF9A7A>パターンが読み込まれていません。「設定」で選んでください。</color>";
+                    _idleChip1.text = pattern != null ? $"{pattern.stepCount} 手（{(pattern.IsPractice ? "練習" : "本番")}）" : "-";
+                    _idleChip2.text = pattern != null ? pattern.LevelName : "-";
+                    _idleNote.text = pattern == null ? "<color=#FF9A7A>パターンが読み込まれていません。「設定」で選んでください。</color>"
+                        : _operator.IsPaper ? "比較条件（紙）: 位置合わせと空盤の確認はとばし、実験IDの手順で被験者を選びます。"
+                        : "被験者は「実験ID」の手順で選びます。";
                     break;
 
                 case OperatorStep.Calibration:
@@ -819,10 +835,11 @@ namespace AROthello.Experiment
                     break;
 
                 case OperatorStep.InitialBoardCheck:
+                    // 全試行 空盤スタート: 石を置く指示は出さず、盤上の石が 0 個かだけを見る
                     IReadOnlyList<CellMismatch> mm = sm.LastInitialMismatches;
                     bool empty = pattern == null || pattern.initialStones == null || pattern.initialStones.Length == 0;
-                    _headline.text = empty ? "盤を空にしてください" : "盤を初期配置にしてください";
-                    _checkCount.text = mm.Count == 0 ? "そろいました" : $"あと {mm.Count} マス";
+                    _headline.text = empty ? "盤が空か確認しています" : "盤を初期配置にしてください";
+                    _checkCount.text = mm.Count == 0 ? "空盤です" : empty ? $"石が {mm.Count} 個残っています" : $"あと {mm.Count} マス";
                     _checkCount.color = mm.Count == 0 ? ColOk : ColWarn;
                     for (int i = 0; i < _checkRowsUi.Count; i++)
                     {
@@ -832,15 +849,22 @@ namespace AROthello.Experiment
                         _checkRowsUi[i].coord.text = mm[i].Coord;
                         _checkRowsUi[i].text.text = DescribeMismatch(mm[i]);
                     }
-                    _checkNote.text = mm.Count > _checkRowsUi.Count ? $"ほか {mm.Count - _checkRowsUi.Count} マス。そろうと自動で「実験ID」に進みます。" : "そろうと自動で「実験ID」に進みます。";
+                    string then = empty ? "全 64 マスが空になると自動で「実験ID」に進みます。" : "そろうと自動で「実験ID」に進みます。";
+                    _checkNote.text = mm.Count > _checkRowsUi.Count ? $"ほか {mm.Count - _checkRowsUi.Count} マス。{then}" : then;
                     break;
 
                 case OperatorStep.Setup:
-                    _headline.text = string.IsNullOrEmpty(_operator.Metadata.subjectId) ? "被験者を選んでください" : "被験者を選んで試行を始めます";
+                    _headline.text = string.IsNullOrEmpty(_operator.Metadata.subjectId) ? "被験者を選んでください"
+                        : _operator.IsPaper ? "紙の試行：準備ができたら開始します" : "被験者を選んで試行を始めます";
                     RefreshSetup(pattern);
                     break;
 
+                case OperatorStep.Running when _operator.IsPaper:
+                    RefreshPaperRunning(sm, pattern);
+                    break;
+
                 case OperatorStep.Running:
+                    SetRunningAr(true);
                     _headline.text = "被験者が石を置いています";
                     _runProgress.text = $"<size=60><b><color=#E9EEF6>{sm.CurrentStepIndex + 1}</color></b></size>  / {sm.StepTotal} 手目";
                     _runBarFill.rectTransform.anchorMax = new Vector2(sm.StepTotal > 0 ? (float)sm.CurrentStepIndex / sm.StepTotal : 0f, 1f);
@@ -863,13 +887,17 @@ namespace AROthello.Experiment
                     TrialResult r = _operator.LastTrial;
                     int forced = 0;
                     if (r != null) foreach (StepResult s in r.Steps) if (s.IsOverride) forced++;
+                    bool manual = r != null && r.IsManual;
                     _doneTime.text = r != null ? $"<size=40><b>{r.TotalTimeSec:0.0}</b></size> 秒" : "-";
-                    _doneErrors.text = r != null ? $"<size=40><b>{r.TotalErrorCount}</b></size> 回" : "-";
-                    _doneForced.text = r != null ? $"<size=40><b>{forced}</b></size> 手" : "-";
+                    _doneErrors.text = r == null ? "-" : manual ? "紙のため測定なし" : $"<size=40><b>{r.TotalErrorCount}</b></size> 回";
+                    _doneForced.text = r == null ? "-" : manual ? "紙のため測定なし" : $"<size=40><b>{forced}</b></size> 手";
                     RefreshRecordingRow();
+                    string survey = _operator.SkipsSurvey
+                        ? (_operator.LastTrialWasPractice ? "（練習の試行なのでアンケートはとばします）" : "")
+                        : "、続けて直後アンケート";
                     _doneNote.text = autoEvaluateDelaySec > 0f
-                        ? "まもなく評価に進みます。成功か失敗かとメモ、続けて直後アンケートを記録します。"
-                        : "「評価へ」で、成功か失敗かとメモ、続けて直後アンケートを記録します。";
+                        ? $"まもなく評価に進みます。成功か失敗かとメモ{survey}を記録します。"
+                        : $"「評価へ」で、成功か失敗かとメモ{survey}を記録します。";
                     break;
 
                 case OperatorStep.Evaluation:
@@ -920,7 +948,7 @@ namespace AROthello.Experiment
                 SetButtonColor("cond_" + i, on ? ColAccent : Clear);
                 if (_labels.TryGetValue("cond_" + i, out Text t)) t.color = on ? Color.white : ColMuted;
             }
-            _setupPattern.text = pattern != null ? $"パターン  <b><color=#FFE08A>{pattern.patternId}</color></b>" : "パターンなし";
+            _setupPattern.text = pattern != null ? $"<b><color=#FFE08A>{pattern.patternId}</color></b>\n{PatternSummary(pattern)}" : "パターンなし";
             _expIdText.text = hasSubject ? _operator.Metadata.experimentId : "-";
         }
 
@@ -1065,7 +1093,7 @@ namespace AROthello.Experiment
 
         private static string DescribeMismatch(CellMismatch m)
         {
-            if (m.Expected == StoneColor.None) return "石をとる";
+            if (m.Expected == StoneColor.None) return $"{ColorName(m.Actual)}石をとる";
             if (m.Actual == StoneColor.None) return $"{ColorName(m.Expected)}を置く";
             return $"{ColorName(m.Expected)}にする";
         }
@@ -1374,13 +1402,14 @@ namespace AROthello.Experiment
             RectTransform b = Body(parent, OperatorStep.Running);
             _runProgress = Txt(b, "Progress", "", 26, ColMuted, TextAnchor.MiddleLeft, new Vector2(0f, 0.86f), new Vector2(1f, 1f));
             Image barBg = Img(b, "Bar", new Vector2(0f, 0.825f), new Vector2(1f, 0.842f), ColS3, Pill);
+            _runBarBg = barBg.gameObject;
             _runBarFill = Img(barBg.rectTransform, "Fill", Vector2.zero, new Vector2(0.2f, 1f), ColOk, Pill);
 
             Image next = Img(b, "Next", new Vector2(0f, 0.53f), new Vector2(1f, 0.79f), ColHero, 24f);
             AddStroke(next.rectTransform, ColLine, 24f);
-            FixedImg(next.rectTransform, "StoneRim", new Vector2(0f, 0.5f), new Vector2(72f, 0f), new Vector2(92f, 92f), new Color(1f, 1f, 1f, 0.2f), UiSprites.Circle);
+            _nextStoneRim = FixedImg(next.rectTransform, "StoneRim", new Vector2(0f, 0.5f), new Vector2(72f, 0f), new Vector2(92f, 92f), new Color(1f, 1f, 1f, 0.2f), UiSprites.Circle).gameObject;
             _nextStone = FixedImg(next.rectTransform, "Stone", new Vector2(0f, 0.5f), new Vector2(72f, 0f), new Vector2(80f, 80f), Color.black, UiSprites.Circle);
-            Txt(next.rectTransform, "Label", "次に置く場所", 20, ColMuted, TextAnchor.LowerLeft, new Vector2(0.3f, 0.55f), new Vector2(1f, 0.85f), true);
+            _runNextLabel = Txt(next.rectTransform, "Label", "次に置く場所", 20, ColMuted, TextAnchor.LowerLeft, new Vector2(0.3f, 0.55f), new Vector2(1f, 0.85f), true);
             _runNext = Txt(next.rectTransform, "Text", "", 44, ColText, TextAnchor.UpperLeft, new Vector2(0.3f, 0.1f), new Vector2(1f, 0.58f), true);
 
             Image banner = Img(b, "Error", new Vector2(0f, 0.27f), new Vector2(1f, 0.48f), new Color(ColNg.r, ColNg.g, ColNg.b, 0.14f), 18f);
@@ -1392,6 +1421,34 @@ namespace AROthello.Experiment
 
             _runStat1 = StatTile(b, "StatStep", "この手の間違い", new Vector2(0f, 0f), new Vector2(0.49f, 0.22f));
             _runStat2 = StatTile(b, "StatTotal", "合計", new Vector2(0.51f, 0f), new Vector2(1f, 0.22f));
+            _runPaperNote = Txt(b, "PaperNote", "", 21, ColMuted, TextAnchor.UpperLeft, new Vector2(0f, 0f), new Vector2(1f, 0.48f));
+        }
+
+        /// <summary>試行中の画面を AR 用 (手順・置き間違い) と紙用 (経過時間だけ) で切り替える。</summary>
+        private void SetRunningAr(bool ar)
+        {
+            _runBarBg.SetActive(ar);
+            _nextStone.gameObject.SetActive(ar);
+            _nextStoneRim.SetActive(ar);
+            _runStat1.transform.parent.gameObject.SetActive(ar);
+            _runStat2.transform.parent.gameObject.SetActive(ar);
+            _runPaperNote.gameObject.SetActive(!ar);
+            Stretch(_runNextLabel.rectTransform, new Vector2(ar ? 0.3f : 0.05f, 0.55f), new Vector2(1f, 0.85f));
+            Stretch(_runNext.rectTransform, new Vector2(ar ? 0.3f : 0.05f, 0.1f), new Vector2(1f, 0.58f));
+            _runNextLabel.text = ar ? "次に置く場所" : "紙の指示書";
+            if (!ar) _errorBanner.SetActive(false);
+        }
+
+        /// <summary>紙の試行中: 経過時間と使っている指示書。カメラの認識は見ない。</summary>
+        private void RefreshPaperRunning(ExperimentStateMachine sm, InstructionPatternData pattern)
+        {
+            SetRunningAr(false);
+            _headline.text = "紙の指示書で配置しています";
+            _runProgress.text = $"<size=60><b><color=#E9EEF6>{_operator.ElapsedSec:0.0}</color></b></size>  秒";
+            InstructionPatternData p = sm.Pattern ?? pattern;
+            _runNext.text = p != null ? p.patternId : "-";
+            _runPaperNote.text = (p != null ? PatternSummary(p) + "\n" : "")
+                + "被験者はグラスを外しています。配置し終えたら「完了（時間を止める）」を押します。";
         }
 
         private Text StatTile(RectTransform parent, string name, string label, Vector2 min, Vector2 max)
@@ -1455,16 +1512,17 @@ namespace AROthello.Experiment
 
             // 条件とパターン
             Image cond = Img(b, "Condition", new Vector2(0f, 0.14f), new Vector2(1f, 0.255f), ColS2, 18f);
-            Txt(cond.rectTransform, "Label", "条件", 20, ColMuted, TextAnchor.MiddleLeft, new Vector2(0.025f, 0f), new Vector2(0.15f, 1f), true);
-            Image seg = Img(cond.rectTransform, "Seg", new Vector2(0.15f, 0.16f), new Vector2(0.52f, 0.84f), ColS1, Pill);
+            Txt(cond.rectTransform, "Label", "条件", 20, ColMuted, TextAnchor.MiddleLeft, new Vector2(0.025f, 0f), new Vector2(0.105f, 1f), true);
+            Image seg = Img(cond.rectTransform, "Seg", new Vector2(0.11f, 0.16f), new Vector2(0.5f, 0.84f), ColS1, Pill);
             int n = conditions != null ? Mathf.Min(conditions.Length, 4) : 0;
             for (int i = 0; i < n; i++)
             {
                 int captured = i;
                 float w = 1f / n;
-                Btn(seg.rectTransform, "cond_" + i, conditions[i], new Vector2(i * w + 0.01f, 0.08f), new Vector2((i + 1) * w - 0.01f, 0.92f), Clear, ColMuted, 21, () => OnCondition(captured), Pill);
+                Btn(seg.rectTransform, "cond_" + i, ConditionLabel(conditions[i]), new Vector2(i * w + 0.01f, 0.08f), new Vector2((i + 1) * w - 0.01f, 0.92f), Clear, ColMuted, 20, () => OnCondition(captured), Pill);
             }
-            _setupPattern = Txt(cond.rectTransform, "Pattern", "", 21, ColMuted, TextAnchor.MiddleRight, new Vector2(0.53f, 0f), new Vector2(0.79f, 1f));
+            _setupPattern = Txt(cond.rectTransform, "Pattern", "", 18, ColMuted, TextAnchor.MiddleRight, new Vector2(0.51f, 0f), new Vector2(0.79f, 1f));
+            _setupPattern.lineSpacing = 1.05f;
             Btn(cond.rectTransform, "setup_pattern_prev", "‹", new Vector2(0.8f, 0.14f), new Vector2(0.885f, 0.86f), ColS3, ColText, 32, OnPrevPattern, Pill);
             Btn(cond.rectTransform, "setup_pattern_next", "›", new Vector2(0.9f, 0.14f), new Vector2(0.985f, 0.86f), ColS3, ColText, 32, OnNextPattern, Pill);
 

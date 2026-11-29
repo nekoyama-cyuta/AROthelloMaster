@@ -574,5 +574,58 @@ namespace AROthello.Experiment.Tests
                 Object.DestroyImmediate(go);
             }
         }
+
+        // ---------------- 盤が見えない間・中身が変わり続ける誤り ----------------
+
+        [Test]
+        public void FrameGap_RestartsTheConfirmWait_ButKeepsTheFirstDetectTime()
+        {
+            StartTrial(ThreeSteps());
+            Put(3, 2, StoneColor.Black);
+            Feed(1.0, 1.2);
+            // 0.4 秒届かない (手で盤が隠れた)。見えた 1 フレーム目では確定しない
+            _sm.ProcessBoard(_board, 1.6);
+            Assert.AreEqual(0, _stepResults.Count, "a single frame after a gap must not confirm the step");
+
+            Feed(1.7, 2.0);
+            Assert.AreEqual(1, _stepResults.Count);
+            Assert.AreEqual(1.0, _stepResults[0].FirstDetectTime, 1e-9, "T_first_detect is kept across the gap");
+            Assert.AreEqual(2.0, _stepResults[0].ConfirmTime, 1e-9, "the wait is counted again from 1.6");
+        }
+
+        [Test]
+        public void Error_WhoseCellsKeepChanging_IsNotCounted_UntilOneHolds()
+        {
+            StartTrial(ThreeSteps());
+            // 動く手: 誤りに見えるマスがフレームごとに入れ替わる
+            for (int i = 0; i < 10; i++)
+            {
+                _board.Clear();
+                if (i % 2 == 0) Put(6, 6, StoneColor.White); else Put(1, 1, StoneColor.White);
+                _sm.ProcessBoard(_board, 1.0 + i * Dt);
+            }
+            Assert.AreEqual(0, _errors.Count, "a mismatch that keeps changing is not an error");
+
+            _board.Clear();
+            Put(6, 6, StoneColor.White);
+            Feed(2.0, 2.4);
+            Assert.AreEqual(1, _errors.Count);
+            Assert.AreEqual(PlacementErrorType.WrongPosition, _errors[0].Type);
+            Assert.AreEqual(2.0, _errors[0].FirstDetectTime, 1e-9);
+        }
+
+        [Test]
+        public void Error_WaitingAcrossAFrameGap_StartsOver()
+        {
+            StartTrial(ThreeSteps());
+            Put(6, 6, StoneColor.White);
+            Feed(1.0, 1.2);
+            _sm.ProcessBoard(_board, 1.6);
+            Assert.AreEqual(0, _errors.Count, "a single frame after a gap must not confirm the error");
+
+            Feed(1.7, 2.0);
+            Assert.AreEqual(1, _errors.Count);
+            Assert.AreEqual(1.6, _errors[0].FirstDetectTime, 1e-9);
+        }
     }
 }

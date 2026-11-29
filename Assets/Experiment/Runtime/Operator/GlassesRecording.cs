@@ -154,6 +154,8 @@ namespace AROthello.Experiment
         private void OnTrialStarted(InstructionPatternData pattern, double time)
         {
             if (!Settings.enabled || !IsAvailable) return;
+            // 紙の比較条件 (手動計測) は被験者がグラスを外しているので録らない
+            if (_sm.ManualTiming) return;
             if (Status == RecordingStatus.Recording || Status == RecordingStatus.Starting) Stop(true);
 
             TrialMetadata meta = _metadata();

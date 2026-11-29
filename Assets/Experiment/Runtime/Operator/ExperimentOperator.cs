@@ -151,11 +151,49 @@ namespace AROthello.Experiment
             Log($"subject = {Metadata.subjectId}");
         }
 
-        public void SetCondition(string condition)
+        // ---------------- 条件 (AR / 紙) ----------------
+
+        /// <summary>比較条件 (紙の指示書) の条件コード。実験ID とログにはこのまま書く。</summary>
+        public const string PaperCondition = "PAPER";
+
+        /// <summary>紙の比較条件か (以前の名前「比較条件」や「紙」を含む名前も紙として扱う)。</summary>
+        public static bool IsPaperCondition(string condition)
         {
+            if (string.IsNullOrWhiteSpace(condition)) return false;
+            string c = condition.Trim();
+            return string.Equals(c, PaperCondition, StringComparison.OrdinalIgnoreCase) || c.Contains("紙") || c.Contains("比較");
+        }
+
+        /// <summary>いまの条件が紙か (カメラ認識・空盤チェックを使わず、実験者の開始/完了ボタンで時間を測る)。</summary>
+        public bool IsPaper => IsPaperCondition(Metadata.condition);
+
+        /// <summary>
+        /// 条件を変える。紙にすると、位置合わせ・空盤の確認をとばして実験ID の手順へ進む (被験者はグラスを外している)。
+        /// 紙から AR に戻すと、グラスをかけ直すので位置合わせからやり直す。試行中は変えられない。
+        /// </summary>
+        public bool SetCondition(string condition)
+        {
+            if (_sm.State == ExperimentState.Running) return false;
+            bool wasPaper = IsPaper;
             Metadata.condition = condition?.Trim() ?? "";
             UpdateExperimentId();
+            bool paper = IsPaper;
+            _sm.ManualTiming = paper;
             Log($"condition = {Metadata.condition}");
+            if (paper == wasPaper) return true;
+
+            InstructionPatternData pattern = _library.Current ?? _sm.Pattern;
+            if (paper && (_sm.State == ExperimentState.Calibration || _sm.State == ExperimentState.InitialBoardCheck))
+            {
+                _sm.ResetTrial();
+                if (pattern != null && _sm.LoadPattern(pattern) && _sm.BeginCalibration()) _sm.CompleteCalibration(_clock());
+            }
+            else if (!paper && _sm.State == ExperimentState.Setup)
+            {
+                _sm.ResetTrial();
+                if (pattern != null && _sm.LoadPattern(pattern)) _sm.BeginCalibration();
+            }
+            return true;
         }
 
         public void SetNote(string note) { Metadata.note = note ?? ""; }
@@ -304,9 +342,18 @@ namespace AROthello.Experiment
             {
                 if (_library.Current == null || !_sm.LoadPattern(_library.Current)) return false;
             }
+            _sm.ManualTiming = IsPaper;
             bool ok = _sm.BeginCalibration();
-            if (ok) Log("calibration started");
-            return ok;
+            if (!ok) return false;
+            if (IsPaper)
+            {
+                // 紙: 位置合わせ・空盤の確認は無し。そのまま実験ID へ
+                _sm.CompleteCalibration(_clock());
+                Log("paper trial: setup");
+                return true;
+            }
+            Log("calibration started");
+            return true;
         }
 
         /// <summary>位置合わせを終えて初期配置の確認へ。</summary>
@@ -337,11 +384,58 @@ namespace AROthello.Experiment
         {
             if (_sm.State != ExperimentState.Completed && _sm.State != ExperimentState.Idle) return false;
             _phase = PostPhase.None;
+            AdvanceToNextInSequence();
             if (_library.Current == null || !_sm.LoadPattern(_library.Current)) return false;
+            _sm.ManualTiming = IsPaper;
             _sm.BeginCalibration();
+            // 紙の試行のあとに AR へ戻ったときは、グラスをかけ直すので位置合わせから
+            if (!IsPaper && _lastTrial != null && _lastTrial.IsManual)
+            {
+                Log("next trial: calibration (back from paper)");
+                return true;
+            }
             bool ok = _sm.CompleteCalibration(_clock());
-            if (ok) Log("next trial: initial board check");
+            if (ok) Log(IsPaper ? "next trial: setup (paper)" : "next trial: empty board check");
             return ok;
+        }
+
+        /// <summary>
+        /// 同じ難易度・セットの中で「練習 3 手 → 本番 5 手 → 10 手 → 15 手」の次のパターン。
+        /// 15 手の次は、同じセットの次の難易度の 3 手。続きが無ければ null。
+        /// </summary>
+        public static InstructionPatternData NextInSequence(InstructionLibrary library, InstructionPatternData done)
+        {
+            if (library == null || done == null) return null;
+            InstructionPatternData best = null;
+            foreach (InstructionPatternData p in library.Patterns)
+            {
+                if (p.difficulty != done.difficulty || !SameSet(p, done) || p.stepCount <= done.stepCount) continue;
+                if (best == null || p.stepCount < best.stepCount) best = p;
+            }
+            if (best != null) return best;
+            for (int lv = done.difficulty + 1; lv <= InstructionValidator.MaxDifficulty; lv++)
+            {
+                foreach (InstructionPatternData p in library.Patterns)
+                {
+                    if (p.difficulty != lv || !SameSet(p, done)) continue;
+                    if (best == null || p.stepCount < best.stepCount) best = p;
+                }
+                if (best != null) return best;
+            }
+            return null;
+        }
+
+        private static bool SameSet(InstructionPatternData a, InstructionPatternData b) =>
+            string.Equals(a.setCode ?? "", b.setCode ?? "", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>終えた試行のパターンをまだ選んでいれば、順番どおり次のパターンへ自動で切り替える。</summary>
+        private void AdvanceToNextInSequence()
+        {
+            InstructionPatternData done = _lastTrial?.Pattern;
+            if (done == null || _library.Current != done) return;
+            InstructionPatternData next = NextInSequence(_library, done);
+            if (next == null || !_library.Select(next.patternId)) return;
+            Log($"pattern auto-advanced: {done.patternId} -> {next.patternId}");
         }
 
         /// <summary>状況に応じた「次へ」 (画面のメインボタン)。</summary>
@@ -352,6 +446,7 @@ namespace AROthello.Experiment
                 case OperatorStep.Idle: return StartCalibration();
                 case OperatorStep.Calibration: return ConfirmCalibration();
                 case OperatorStep.Setup: return StartTrial();
+                case OperatorStep.Running: return IsPaper && CompleteManualTrial();
                 case OperatorStep.Completed: return BeginEvaluation();
                 case OperatorStep.Evaluation: return RecordEvaluation();
                 case OperatorStep.Survey: return RecordAnswer();
@@ -365,11 +460,12 @@ namespace AROthello.Experiment
             {
                 switch (Step)
                 {
-                    case OperatorStep.Idle: return "位置合わせを始める";
-                    case OperatorStep.Calibration: return "位置OK・初期配置へ";
-                    case OperatorStep.Setup: return "試行を始める";
+                    case OperatorStep.Idle: return IsPaper ? "紙の試行を準備する" : "位置合わせを始める";
+                    case OperatorStep.Calibration: return "位置OK・空盤の確認へ";
+                    case OperatorStep.Setup: return IsPaper ? "開始（時間を測る）" : "試行を始める";
+                    case OperatorStep.Running: return IsPaper ? "完了（時間を止める）" : "(試行中)";
                     case OperatorStep.Completed: return "評価へ";
-                    case OperatorStep.Evaluation: return "記録してアンケートへ";
+                    case OperatorStep.Evaluation: return SkipsSurvey ? "記録して次の試行へ" : "記録してアンケートへ";
                     case OperatorStep.Survey:
                         return _surveyIndex + 1 < Questionnaire.Count ? "回答を記録して次の質問へ" : "回答を記録して次の試行へ";
                     default: return "(試行中)";
@@ -387,6 +483,7 @@ namespace AROthello.Experiment
                     case OperatorStep.Idle: return _library.Current != null || _sm.Pattern != null;
                     case OperatorStep.Calibration: return true;
                     case OperatorStep.Setup: return CanStartTrial;
+                    case OperatorStep.Running: return IsPaper;
                     case OperatorStep.Completed: return true;
                     case OperatorStep.Evaluation: return _evaluation.Success.HasValue;
                     case OperatorStep.Survey: return _answer.HasValue;
@@ -398,6 +495,24 @@ namespace AROthello.Experiment
         // ---------------- 評価 ----------------
 
         public TrialEvaluation Evaluation => _evaluation;
+
+        /// <summary>直前の試行が練習 (3 手) か。</summary>
+        public bool LastTrialWasPractice => _lastTrial?.Pattern != null && _lastTrial.Pattern.IsPractice;
+
+        /// <summary>評価のあとアンケートをとばすか (練習の試行のあと、または質問が無いとき)。</summary>
+        public bool SkipsSurvey => LastTrialWasPractice || Questionnaire == null || Questionnaire.Count == 0;
+
+        /// <summary>試行を始めてからの秒数 (試行中だけ。それ以外は 0)。</summary>
+        public double ElapsedSec => _sm.State == ExperimentState.Running ? Math.Max(0, _clock() - _sm.TrialStartTime) : 0;
+
+        /// <summary>紙の試行を実験者の「完了」で終える (時間を止める)。</summary>
+        public bool CompleteManualTrial()
+        {
+            if (_sm.State != ExperimentState.Running || !_sm.ManualTiming) return false;
+            bool ok = _sm.CompleteManually(_clock());
+            if (ok) Log("paper trial completed by operator");
+            return ok;
+        }
 
         /// <summary>完了から評価へ進む。</summary>
         public bool BeginEvaluation()
@@ -445,7 +560,7 @@ namespace AROthello.Experiment
             }
             Log($"evaluation recorded: {_evaluation.ResultCode}");
 
-            if (Questionnaire != null && Questionnaire.Count > 0)
+            if (!SkipsSurvey)
             {
                 _phase = PostPhase.Survey;
                 _surveyIndex = 0;
@@ -508,6 +623,7 @@ namespace AROthello.Experiment
         {
             ExperimentState before = _sm.State;
             if (before == ExperimentState.Setup) return StartTrial();
+            if (before == ExperimentState.Running && _sm.ManualTiming) return CompleteManualTrial();
             int step = _sm.CurrentStepIndex + 1;
             bool ok = _sm.ForceAdvance(_clock(), note);
             if (ok) Log(before == ExperimentState.Running ? $"OVERRIDE: step {step} forced" : $"OVERRIDE: {before} skipped");

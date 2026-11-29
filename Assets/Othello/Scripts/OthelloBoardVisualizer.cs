@@ -521,8 +521,10 @@ namespace AROthello
                     DiscColor dc = (detectedBoard != null) ? detectedBoard[r, c] : DiscColor.None;
                     bool isLegal = legalMoves.Contains(r * 8 + c);
 
-                    // テクスチャ座標系: y=0 が最下段、r=0 は上段なので反転
-                    int cellBottom = (7 - r) * CELL_PX;
+                    // 認識結果の r は画像バッファの行順 (r=0 がバッファの先頭行)。カメラ映像のプレビューは
+                    // 同じバッファをそのままテクスチャに流すので、バッファの先頭行が画面の下に来る。
+                    // ミニ盤面もプレビューと同じ向きにするため、r=0 をテクスチャの下 (y=0) に描く。
+                    int cellBottom = r * CELL_PX;
                     int cellLeft = c * CELL_PX;
 
                     int centerPxX = cellLeft + CELL_PX / 2;
