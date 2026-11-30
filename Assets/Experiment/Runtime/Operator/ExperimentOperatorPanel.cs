@@ -343,6 +343,7 @@ namespace AROthello.Experiment
             _adjuster = offsetAdjuster as IBoardOffsetAdjuster;
             _settings = trackingSettings as ITrackingSettings;
             if (canvas != null) targetCanvas = canvas;
+            _operator.Conditions = conditions;
             if (string.IsNullOrEmpty(_operator.Metadata.condition) && conditions != null && conditions.Length > 0) _operator.SetCondition(conditions[0]);
             BuildUi();
             SetOpen(startOpen);
@@ -360,6 +361,7 @@ namespace AROthello.Experiment
         public void SetConditions(params string[] values)
         {
             conditions = values ?? new string[0];
+            if (_operator != null) _operator.Conditions = conditions;
             if (_operator != null) { BuildUi(); RefreshAll(); }
         }
 

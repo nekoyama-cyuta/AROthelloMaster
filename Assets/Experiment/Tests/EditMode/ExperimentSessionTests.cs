@@ -882,6 +882,80 @@ namespace AROthello.Experiment.Tests
             Assert.AreEqual("PTN-L1-S5-B-R90-M0", ExperimentOperator.NextInSequence(lib, lib.GetById("PTN-L1-S3-B-R90-M0")).patternId, "set B stays in set B");
         }
 
+        [Test]
+        public void FirstOfOtherSet_IsTheOtherSetsLevel1Practice()
+        {
+            InstructionLibrary lib = PaperLibrary();
+            Assert.AreEqual("PTN-L1-S3-B-R90-M0", ExperimentOperator.FirstOfOtherSet(lib, lib.GetById("PTN-L3-S15-A-R0-M0")).patternId);
+            Assert.AreEqual("PTN-L1-S3-A-R0-M0", ExperimentOperator.FirstOfOtherSet(lib, lib.GetById("PTN-L3-S15-B-R90-M0")).patternId);
+            // 別のセットが無いとき (セットの無い 1 パターンだけ) は切り替えない。Operator_FullTrial_* のテストもこの前提で通る
+        }
+
+        /// <summary>本番の試行を評価・アンケートまで終えて次の試行へ (紙は「開始」「完了」、AR は「認識を待たず次へ」で進める)。</summary>
+        private void RunMainTrialToTheNext(ExperimentOperator op, double[] now)
+        {
+            if (op.IsPaper)
+            {
+                Assert.AreEqual(OperatorStep.Setup, op.Step);
+                now[0] += 1.0;
+                Assert.IsTrue(op.PrimaryAction()); // 開始
+                now[0] += 30.0;
+                Assert.IsTrue(op.PrimaryAction()); // 完了
+            }
+            else
+            {
+                if (op.Step != OperatorStep.Setup) RunToSetup(op, now);
+                Assert.IsTrue(op.StartTrial());
+                FinishTrial(op, now);
+            }
+            Assert.IsTrue(op.BeginEvaluation());
+            op.SetResult(true);
+            Assert.IsTrue(op.PrimaryAction()); // 評価を記録
+            Assert.AreEqual(OperatorStep.Survey, op.Step);
+            op.SetAnswer(5);
+            Assert.IsTrue(op.PrimaryAction()); // 回答を記録して次の試行へ
+        }
+
+        [Test]
+        public void ArThenPaper_AfterTheLastArPattern_SwitchesToPaperWithTheOtherSet_AndStopsWhenBothAreDone()
+        {
+            var (op, rec, now) = CreatePaperSession("PTN-L3-S15-A-R0-M0");
+            RunToSetup(op, now);
+            op.AddSubject("山田");
+            RunMainTrialToTheNext(op, now);
+
+            Assert.AreEqual(ExperimentOperator.PaperCondition, op.Metadata.condition, "AR done -> paper");
+            Assert.IsTrue(op.IsPaper);
+            Assert.AreEqual("PTN-L1-S3-B-R90-M0", _sm.Pattern.patternId, "the other set, from Lv.1 practice");
+            Assert.AreEqual(OperatorStep.Setup, op.Step, "paper goes straight to the experiment ID");
+            Assert.AreEqual("S01-PAPER-T02", op.Metadata.experimentId);
+
+            // 紙も最後まで終えたら、両方の条件が済んだので AR へは戻らない
+            Assert.IsTrue(op.SelectPattern("PTN-L3-S15-B-R90-M0"));
+            RunMainTrialToTheNext(op, now);
+            Assert.IsTrue(op.IsPaper, "both conditions done: no switch back");
+            Assert.AreEqual("PTN-L3-S15-B-R90-M0", _sm.Pattern.patternId);
+            rec.Dispose();
+            op.Dispose();
+        }
+
+        [Test]
+        public void PaperThenAr_AfterTheLastPaperPattern_SwitchesToArWithTheOtherSet_FromCalibration()
+        {
+            var (op, rec, now) = CreatePaperSession("PTN-L3-S15-A-R0-M0");
+            Assert.IsTrue(op.SetCondition(ExperimentOperator.PaperCondition));
+            Assert.IsTrue(op.PrimaryAction()); // 紙の試行を準備する
+            op.AddSubject("佐藤");
+            RunMainTrialToTheNext(op, now);
+
+            Assert.AreEqual("AR", op.Metadata.condition, "paper done -> AR");
+            Assert.IsFalse(_sm.ManualTiming);
+            Assert.AreEqual("PTN-L1-S3-B-R90-M0", _sm.Pattern.patternId);
+            Assert.AreEqual(OperatorStep.Calibration, op.Step, "glasses go back on: calibrate first");
+            rec.Dispose();
+            op.Dispose();
+        }
+
         private (ExperimentOperator op, ExperimentLogRecorder rec, double[] now) CreatePaperSession(string firstPattern)
         {
             InstructionLibrary lib = PaperLibrary();

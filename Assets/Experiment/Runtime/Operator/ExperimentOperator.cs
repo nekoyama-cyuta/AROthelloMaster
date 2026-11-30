@@ -69,6 +69,12 @@ namespace AROthello.Experiment
         public ExperimentRecordStore Store { get; set; }
 
         /// <summary>
+        /// 条件の選択肢 (画面の並びと同じ)。一つの条件で最後のパターン (Lv.3 15 手) を終えると、
+        /// その被験者がまだやっていない条件 (AR なら紙、紙なら AR) へ自動で切り替える。
+        /// </summary>
+        public string[] Conditions { get; set; } = { "AR", PaperCondition };
+
+        /// <summary>
         /// 試行ログの書き出し (任意。評価に試行開始時の被験者情報と完了時刻を使う)。
         /// 紙の試行は、評価で間違い数を入れてから trial_summary.csv に書く (DeferManualTrials を有効にする)。
         /// </summary>
@@ -446,8 +452,73 @@ namespace AROthello.Experiment
             InstructionPatternData done = _lastTrial?.Pattern;
             if (done == null || _library.Current != done) return;
             InstructionPatternData next = NextInSequence(_library, done);
-            if (next == null || !_library.Select(next.patternId)) return;
+            if (next == null)
+            {
+                SwitchToTheOtherCondition(done);
+                return;
+            }
+            if (!_library.Select(next.patternId)) return;
             Log($"pattern auto-advanced: {done.patternId} -> {next.patternId}");
+        }
+
+        /// <summary>
+        /// 一つの条件のパターンを最後まで終えたら、この被験者がまだやっていない条件へ切り替え、
+        /// 別のセットの最初 (Lv.1 練習 3 手) から始める。両方の条件を終えているか、別のセットが無ければ何もしない。
+        /// </summary>
+        private void SwitchToTheOtherCondition(InstructionPatternData done)
+        {
+            bool paperNow = IsPaper;
+            string other = null;
+            foreach (string c in Conditions ?? new string[0])
+            {
+                if (string.IsNullOrWhiteSpace(c) || IsPaperCondition(c) == paperNow) continue;
+                other = c.Trim();
+                break;
+            }
+            if (other == null) return;
+            if (HasRunCondition(Metadata.subjectId, !paperNow))
+            {
+                Log($"both conditions done after {done.patternId}");
+                return;
+            }
+            InstructionPatternData first = FirstOfOtherSet(_library, done);
+            if (first == null || !_library.Select(first.patternId)) return;
+            string was = Metadata.condition;
+            SetCondition(other);
+            Log($"condition auto-switched: {was} -> {other}, pattern {done.patternId} -> {first.patternId}");
+        }
+
+        /// <summary>その被験者が、紙 (paper = true) または AR の試行をもうしたか (記録とこの起動中の試行から)。</summary>
+        private bool HasRunCondition(string subjectId, bool paper)
+        {
+            if (string.IsNullOrEmpty(subjectId)) return false;
+            if (_conditionsRun.Contains(subjectId + "|" + paper)) return true;
+            foreach (TrialHistoryEntry e in ListTrials(subjectId))
+                if (IsPaperCondition(e.Condition) == paper) return true;
+            return false;
+        }
+
+        private readonly HashSet<string> _conditionsRun = new HashSet<string>();
+
+        /// <summary>
+        /// 条件を切り替えたときの最初のパターン: 終えたパターンとは別のセットの、いちばん易しい難易度の練習 (3 手)。
+        /// 別のセットが無ければ null (条件は切り替えない)。
+        /// </summary>
+        public static InstructionPatternData FirstOfOtherSet(InstructionLibrary library, InstructionPatternData done)
+        {
+            if (library == null || done == null) return null;
+            InstructionPatternData best = null;
+            foreach (InstructionPatternData p in library.Patterns)
+                if (!SameSet(p, done) && Earlier(p, best)) best = p;
+            return best;
+        }
+
+        private static bool Earlier(InstructionPatternData p, InstructionPatternData than)
+        {
+            if (than == null) return true;
+            if (p.difficulty != than.difficulty) return p.difficulty < than.difficulty;
+            if (p.stepCount != than.stepCount) return p.stepCount < than.stepCount;
+            return string.CompareOrdinal(p.setCode ?? "", than.setCode ?? "") < 0;
         }
 
         /// <summary>状況に応じた「次へ」 (画面のメインボタン)。</summary>
@@ -744,6 +815,8 @@ namespace AROthello.Experiment
         private void OnTrialCompleted(TrialResult trial)
         {
             _lastTrial = trial;
+            if (!string.IsNullOrEmpty(LastTrialMetadata.subjectId))
+                _conditionsRun.Add(LastTrialMetadata.subjectId + "|" + IsPaperCondition(LastTrialMetadata.condition));
             Log($"trial completed: TCT {ExperimentCsv.FormatNumber(trial.TotalTimeSec)}s, errors {trial.TotalErrorCount}");
             if (AutoIncrementOrder)
             {
