@@ -35,6 +35,12 @@ namespace AROthello.Experiment
                 return result;
             }
 
+            // 紙ジェネレーターの出力 (トップレベルが配列: [{"patternId", "lv", "steps": [{"c","r","col"}]}, ...])
+            if (json.TrimStart().StartsWith("["))
+            {
+                return ParsePaperTrials(json, sourceName, result);
+            }
+
             InstructionPackData pack;
             try
             {
@@ -85,6 +91,36 @@ namespace AROthello.Experiment
                 candidates = new List<InstructionPatternData> { single };
             }
 
+            return Validate(candidates, sourceName, result);
+        }
+
+        private static InstructionParseResult ParsePaperTrials(string json, string sourceName, InstructionParseResult result)
+        {
+            PaperTrialList list;
+            try
+            {
+                list = JsonUtility.FromJson<PaperTrialList>("{\"items\":" + json + "}");
+            }
+            catch (Exception ex)
+            {
+                result.Errors.Add($"{sourceName}: invalid JSON ({ex.Message})");
+                return result;
+            }
+            if (list?.items == null || list.items.Length == 0)
+            {
+                result.Errors.Add($"{sourceName}: no paper trials in the array");
+                return result;
+            }
+            var candidates = new List<InstructionPatternData>();
+            foreach (PaperTrialData t in list.items)
+            {
+                if (t != null) candidates.Add(t.ToPattern());
+            }
+            return Validate(candidates, sourceName, result);
+        }
+
+        private static InstructionParseResult Validate(List<InstructionPatternData> candidates, string sourceName, InstructionParseResult result)
+        {
             var seenIds = new HashSet<string>();
             for (int i = 0; i < candidates.Count; i++)
             {

@@ -22,7 +22,8 @@ namespace AROthello.Experiment.Tests
         [SetUp]
         public void SetUp()
         {
-            _sm = new ExperimentStateMachine();
+            // 以下のテストの時刻は、正解も誤りも 0.4 秒で確定する前提で組んでいる
+            _sm = new ExperimentStateMachine { CorrectDebounceSec = ExperimentStateMachine.DefaultDebounceSec };
             _board = new BoardState();
             _steps = new List<StepResult>();
             _trial = null;
@@ -314,7 +315,8 @@ namespace AROthello.Experiment.Tests
                 _sm.ForceAdvance(0.1);
                 _sm.ForceAdvance(1); _sm.ForceAdvance(2); _sm.ForceAdvance(3);
             }
-            StringAssert.EndsWith(ExperimentCsv.InitialCheckOverriddenNote, sink.Logs.Single().SummaryRow);
+            string[] summaryHeader = ExperimentCsv.SummaryHeader.Split(',');
+            Assert.AreEqual(ExperimentCsv.InitialCheckOverriddenNote, sink.Logs.Single().SummaryRow.Split(',')[Array.IndexOf(summaryHeader, "note")]);
         }
 
         // ---------------- 実験者操作 ----------------
@@ -356,7 +358,7 @@ namespace AROthello.Experiment.Tests
         {
             var (op, lib, _) = CreateOperator(out double[] now);
             op.LoadSelectedPattern();
-            Assert.AreEqual("キャリブ開始", op.PrimaryActionLabel);
+            Assert.AreEqual("位置合わせを始める", op.PrimaryActionLabel);
 
             Assert.IsTrue(op.PrimaryAction());
             Assert.AreEqual(ExperimentState.Calibration, _sm.State);
@@ -378,9 +380,9 @@ namespace AROthello.Experiment.Tests
             Assert.IsNotNull(op.LastTrial);
             StringAssert.Contains("TCT 5.00s", op.BuildStatusText());
 
-            Assert.AreEqual("次の試行", op.PrimaryActionLabel);
+            Assert.AreEqual("評価へ", op.PrimaryActionLabel);
             Assert.IsTrue(op.SelectNextPattern(), "unlocked after completion");
-            Assert.IsTrue(op.PrimaryAction(), "next trial starts with the newly selected pattern");
+            Assert.IsTrue(op.StartCalibration(), "next trial starts with the newly selected pattern");
             Assert.AreEqual("P2", _sm.Pattern.patternId);
             Assert.AreEqual(ExperimentState.Calibration, _sm.State);
             op.Dispose();
@@ -429,32 +431,87 @@ namespace AROthello.Experiment.Tests
             ExperimentOperatorPanel panel = Track(new GameObject("Panel")).AddComponent<ExperimentOperatorPanel>();
             Assert.DoesNotThrow(() => panel.Initialize(op, canvasGo.GetComponent<Canvas>()));
 
-            Assert.IsFalse(panel.IsOpen, "closed by default");
-            panel.Buttons["実験"].onClick.Invoke();
+            Assert.IsFalse(panel.IsOpen, "settings closed by default");
+            panel.Buttons["settings"].onClick.Invoke();
             Assert.IsTrue(panel.IsOpen);
+            Assert.AreEqual("閉じる", panel.Labels["settings"].text, "the top-bar button closes the sheet");
+            panel.Buttons["settings"].onClick.Invoke();
+            Assert.IsFalse(panel.IsOpen);
 
-            panel.Buttons["キャリブ開始"].onClick.Invoke();
+            Assert.AreEqual("位置合わせを始める", panel.Labels["primary"].text);
+            panel.Buttons["primary"].onClick.Invoke();
             Assert.AreEqual(ExperimentState.Calibration, _sm.State);
-            panel.Buttons["キャリブ開始"].onClick.Invoke(); // ラベルは変わるが同じボタン
+            Assert.AreEqual("位置OK・空盤の確認へ", panel.Labels["primary"].text, "plain label follows the state");
+            panel.Buttons["primary"].onClick.Invoke();
             Assert.AreEqual(ExperimentState.InitialBoardCheck, _sm.State);
+            Assert.AreEqual("確認をとばして次へ", panel.Labels["force"].text);
 
-            panel.Buttons["強制で次へ"].onClick.Invoke();
+            panel.Buttons["force"].onClick.Invoke();
             Assert.AreEqual(ExperimentState.Running, _sm.State);
-            panel.Buttons["強制で次へ"].onClick.Invoke();
+            panel.Buttons["force"].onClick.Invoke();
             Assert.AreEqual(1, _sm.CurrentStepIndex);
             Assert.IsTrue(_sm.CompletedSteps[0].IsOverride);
-            panel.Buttons["1手戻る"].onClick.Invoke();
+            panel.Buttons["back"].onClick.Invoke();
             Assert.AreEqual(0, _sm.CurrentStepIndex);
 
-            // リセットは 2 回押しで確定
-            panel.Buttons["リセット"].onClick.Invoke();
+            // やり直しは 2 回押しで確定
+            panel.Buttons["reset"].onClick.Invoke();
             Assert.AreEqual(ExperimentState.Running, _sm.State, "first press only arms the reset");
-            panel.Buttons["リセット"].onClick.Invoke();
+            Assert.AreEqual("もう一度押すとやり直し", panel.Labels["reset"].text);
+            panel.Buttons["reset"].onClick.Invoke();
             Assert.AreEqual(ExperimentState.Idle, _sm.State);
 
-            Assert.DoesNotThrow(() => panel.Buttons["X+"].onClick.Invoke(), "no offset adjuster connected");
-            Assert.DoesNotThrow(() => panel.Buttons["四隅ドット"].onClick.Invoke(), "no dots view connected");
-            Assert.IsNotNull(canvasGo.transform.Find("Experiment_Operator/Panel"));
+            Assert.DoesNotThrow(() => panel.Buttons["nudge_x+"].onClick.Invoke(), "no offset adjuster connected");
+            Assert.DoesNotThrow(() => panel.Buttons["dots"].onClick.Invoke(), "no dots view connected");
+            Assert.DoesNotThrow(() => panel.Buttons["view_overhead"].onClick.Invoke(), "no views connected");
+            Assert.IsFalse(panel.Buttons.ContainsKey("recalibrate"), "tracking settings are hidden without a tracker");
+            Assert.IsNotNull(canvasGo.transform.Find(ExperimentOperatorPanel.RootName + "/Settings"));
+            op.Dispose();
+        }
+
+        private class FakeTrackingSettings : ITrackingSettings
+        {
+            public bool IsTracking { get; set; }
+            public int OffsetBasis { get; private set; }
+            public int TypicalOffsetCount, RecalibrateCount;
+            public readonly bool[] Inverted = new bool[4];
+            public bool IsPerformanceLogging { get; private set; }
+            public void SetOffsetBasis(int basis) => OffsetBasis = basis;
+            public void ApplyTypicalOffset() => TypicalOffsetCount++;
+            public bool IsAxisInverted(TrackingAxis axis) => Inverted[(int)axis];
+            public void SetAxisInverted(TrackingAxis axis, bool inverted) => Inverted[(int)axis] = inverted;
+            public void RecalibrateStoneDetection() => RecalibrateCount++;
+            public void TogglePerformanceLogging() => IsPerformanceLogging = !IsPerformanceLogging;
+        }
+
+        [Test]
+        public void Panel_SettingsButtonsDriveTrackingSettings()
+        {
+            var (op, _, _) = CreateOperator(out _);
+            op.LoadSelectedPattern();
+            var canvasGo = Track(new GameObject("Canvas", typeof(Canvas)));
+            ExperimentOperatorPanel panel = Track(new GameObject("Panel")).AddComponent<ExperimentOperatorPanel>();
+            panel.Initialize(op, canvasGo.GetComponent<Canvas>());
+            var fake = new FakeTrackingSettings();
+            panel.SetTrackingSettings(fake);
+
+            panel.Buttons["basis_1"].onClick.Invoke();
+            Assert.AreEqual(1, fake.OffsetBasis);
+            panel.Buttons["typical_offset"].onClick.Invoke();
+            Assert.AreEqual(1, fake.TypicalOffsetCount);
+            panel.Buttons["axis_1"].onClick.Invoke();
+            Assert.IsTrue(fake.Inverted[(int)TrackingAxis.Pitch], "switch turns inversion on");
+            Assert.IsTrue(panel.Switches["axis_1"]);
+            panel.Buttons["axis_1"].onClick.Invoke();
+            Assert.IsFalse(fake.Inverted[(int)TrackingAxis.Pitch], "and off again");
+            Assert.IsFalse(panel.Switches["axis_1"]);
+            panel.Buttons["recalibrate"].onClick.Invoke();
+            Assert.AreEqual(1, fake.RecalibrateCount);
+
+            Assert.IsFalse(panel.Switches["perf_log"]);
+            panel.Buttons["perf_log"].onClick.Invoke();
+            Assert.IsTrue(fake.IsPerformanceLogging);
+            Assert.IsTrue(panel.Switches["perf_log"]);
             op.Dispose();
         }
 

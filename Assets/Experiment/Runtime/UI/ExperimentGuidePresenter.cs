@@ -20,6 +20,8 @@ namespace AROthello.Experiment
         public string SetupTextFormat { get; set; } = "初期配置 あと {0}";
         /// <summary>開始前チェックが通ったときの表示</summary>
         public string SetupOkText { get; set; } = "初期配置 OK";
+        /// <summary>開始前チェック中にグラスへ初期配置の目印と残り数を出すか (既定 false: 空盤スタートなので出さない)。</summary>
+        public bool ShowSetupGuide { get; set; }
 
         /// <summary>表示内容が変わったときに呼ばれる。</summary>
         public event Action<GuideViewState> Changed;
@@ -126,11 +128,25 @@ namespace AROthello.Experiment
             _view.IsCompleted = _sm.State == ExperimentState.Completed;
             _view.ProgressText = "";
 
+            // 紙の比較条件 (手動計測) では被験者がグラスを外しているので何も出さない
+            if (_sm.ManualTiming)
+            {
+                _view.IsErrorActive = false;
+                _view.IsCompleted = false;
+                Changed?.Invoke(_view);
+                return;
+            }
+
             switch (_sm.State)
             {
                 case ExperimentState.InitialBoardCheck:
-                    _view.Markers.AddRange(_setupMarkers);
-                    _view.ProgressText = _setupMarkers.Count > 0 ? string.Format(SetupTextFormat, _setupMarkers.Count) : SetupOkText;
+                    // 全試行 空盤スタートなので、グラスには初期配置の目印も「初期配置 あと n」も出さない
+                    // (取り除く石は実験者の画面に出す)。ShowSetupGuide で以前の表示に戻せる。
+                    if (ShowSetupGuide)
+                    {
+                        _view.Markers.AddRange(_setupMarkers);
+                        _view.ProgressText = _setupMarkers.Count > 0 ? string.Format(SetupTextFormat, _setupMarkers.Count) : SetupOkText;
+                    }
                     break;
 
                 case ExperimentState.Running:

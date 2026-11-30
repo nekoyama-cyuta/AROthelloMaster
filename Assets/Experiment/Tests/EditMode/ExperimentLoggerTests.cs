@@ -37,7 +37,8 @@ namespace AROthello.Experiment.Tests
         [SetUp]
         public void SetUp()
         {
-            _sm = new ExperimentStateMachine();
+            // 以下のテストの時刻は、正解も誤りも 0.4 秒で確定する前提で組んでいる
+            _sm = new ExperimentStateMachine { CorrectDebounceSec = ExperimentStateMachine.DefaultDebounceSec };
             _board = new BoardState();
             _sink = new MemorySink();
             _now = new DateTime(2026, 11, 26, 10, 0, 0);
@@ -70,6 +71,63 @@ namespace AROthello.Experiment.Tests
                     new InstructionStep { step = 3, col = 5, row = 4, coord = "F5", color = "B" }
                 }
             };
+        }
+
+        /// <summary>手動計測 (紙) の試行を 1 回、start〜end 秒で終える。</summary>
+        private void RunManualTrial(double start, double end)
+        {
+            _sm.ManualTiming = true;
+            Assert.IsTrue(_sm.LoadPattern(Pattern()));
+            Assert.IsTrue(_sm.BeginCalibration());
+            Assert.IsTrue(_sm.CompleteCalibration(start));
+            Assert.IsTrue(_sm.StartTrial(start));
+            Assert.IsTrue(_sm.CompleteManually(end));
+        }
+
+        [Test]
+        public void DeferredManualTrial_IsWrittenWithTheErrorCount_OnlyWhenCommitted()
+        {
+            _recorder.DeferManualTrials = true;
+            RunManualTrial(1.0, 31.0);
+            Assert.AreEqual(0, _sink.Logs.Count, "waits for the evaluation");
+            Assert.IsTrue(_recorder.HasPendingTrial);
+
+            TrialLog pending = _recorder.PendingLog;
+            pending.Trial.TotalErrorCount = 3;
+            pending.Trial.ErrorsCountedByHand = true;
+            Assert.IsTrue(_recorder.CommitPendingTrial());
+
+            Assert.AreEqual(1, _sink.Logs.Count);
+            Assert.IsFalse(_recorder.HasPendingTrial);
+            string[] row = _sink.Logs[0].SummaryRow.Split(',');
+            Assert.AreEqual("30.00", row[6], "tct_sec");
+            Assert.AreEqual("3", row[7], "total_errors");
+            StringAssert.Contains(ExperimentCsv.ManualErrorsCountedNote, _sink.Logs[0].SummaryRow);
+            Assert.IsFalse(_recorder.CommitPendingTrial(), "nothing left to write");
+        }
+
+        [Test]
+        public void DeferredManualTrial_IsNotLost_WhenTheNextTrialStartsWithoutAnEvaluation()
+        {
+            _recorder.DeferManualTrials = true;
+            RunManualTrial(1.0, 11.0);
+            RunManualTrial(20.0, 25.0);
+
+            Assert.AreEqual(1, _sink.Logs.Count, "the first one is written as it was when the second started");
+            Assert.AreEqual("0", _sink.Logs[0].SummaryRow.Split(',')[7]);
+            StringAssert.Contains(ExperimentCsv.ManualTimingNote, _sink.Logs[0].SummaryRow);
+            Assert.IsTrue(_recorder.HasPendingTrial, "the second waits for its own evaluation");
+
+            _recorder.Dispose(); // アプリを閉じたときも書く
+            Assert.AreEqual(2, _sink.Logs.Count);
+        }
+
+        [Test]
+        public void ManualTrial_IsWrittenAtCompletion_WhenNotDeferred()
+        {
+            RunManualTrial(1.0, 11.0);
+            Assert.AreEqual(1, _sink.Logs.Count);
+            Assert.IsFalse(_recorder.HasPendingTrial);
         }
 
         /// <summary>認識フレームの合間に 60 fps の描画フレームを流す。</summary>
@@ -151,7 +209,7 @@ namespace AROthello.Experiment.Tests
             string[] lines = Lines(log.StepCsv);
 
             Assert.AreEqual(
-                "subject_id,condition,order,pattern_id,difficulty,step_count,step,target_coord,target_color,step_time_sec,error_type,is_override,avg_fps,note",
+                "subject_id,condition,order,pattern_id,difficulty,step_count,step,target_coord,target_color,step_time_sec,error_type,is_override,avg_fps,note,experiment_id",
                 lines[0]);
             Assert.AreEqual(1 + 3, lines.Length, "header + 3 steps");
 
@@ -320,10 +378,11 @@ namespace AROthello.Experiment.Tests
             Assert.IsTrue(_sm.LoadPattern(Pattern()));
             _sm.BeginCalibration();
             _sm.CompleteCalibration(0);
-            foreach (double t in new[] { 0.0, 0.4 }) _sm.ProcessBoard(_board, t);
-            _board.Set(3, 2, StoneColor.Black); foreach (double t in new[] { 1.0, 1.4 }) _sm.ProcessBoard(_board, t);
-            _board.Set(2, 3, StoneColor.White); foreach (double t in new[] { 2.0, 2.4 }) _sm.ProcessBoard(_board, t);
-            _board.Set(5, 4, StoneColor.Black); foreach (double t in new[] { 3.0, 3.4 }) _sm.ProcessBoard(_board, t);
+            // フレームの間隔は MaxFrameGapSec (0.25 秒) 以内にする (それより空くと待ち時間を数え直す)
+            foreach (double t in new[] { 0.0, 0.2, 0.4 }) _sm.ProcessBoard(_board, t);
+            _board.Set(3, 2, StoneColor.Black); foreach (double t in new[] { 1.0, 1.2, 1.4 }) _sm.ProcessBoard(_board, t);
+            _board.Set(2, 3, StoneColor.White); foreach (double t in new[] { 2.0, 2.2, 2.4 }) _sm.ProcessBoard(_board, t);
+            _board.Set(5, 4, StoneColor.Black); foreach (double t in new[] { 3.0, 3.2, 3.4 }) _sm.ProcessBoard(_board, t);
         }
 
         // ---------------- 異常値フラグ・書式 ----------------

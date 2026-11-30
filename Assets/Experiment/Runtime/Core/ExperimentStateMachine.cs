@@ -8,14 +8,16 @@ namespace AROthello.Experiment
     ///
     /// 状態遷移: Idle → (BeginCalibration) → Calibration → (CompleteCalibration) → InitialBoardCheck
     ///           → (開始前の盤面が正しい状態でデバウンス時間続く) → Running → (全手順確定) → Completed
+    /// RequireSetupBeforeRunning のときは、開始前チェックの後に Setup (実験者が被験者・試行番号を決める) を挟み、
+    /// StartTrial で Running になる。Setup 中に盤面が初期配置から崩れたら InitialBoardCheck に戻る。
     ///
     /// 判定の考え方:
     /// - 「期待盤面」= 初期石 + 確定済みの手順の石。現在の手順で置くべきマスだけが空。
     /// - 認識した盤面と期待盤面の差分が「指定マスに指定色」の 1 マスだけなら正解候補。
     /// - 差分が無ければ待機中。それ以外は誤り (誤った色・指定外のマス・石の消失・石の色の変化)。
-    /// - 正解候補がデバウンス時間 (既定 0.4 秒) 途切れずに続いたら手順を確定する。
+    /// - 正解候補が CorrectDebounceSec (既定 0.15 秒) 途切れずに続いたら手順を確定する。
     ///   所要時間には確定時刻ではなく、最初に正解候補を検知した時刻 (T_first_detect) を使う。
-    /// - 誤りもデバウンス時間続いたら確定し、ErrorDetected を通知して誤り回数に数える。
+    /// - 誤りは ErrorDebounceSec (既定 0.4 秒) 続いたら確定し、ErrorDetected を通知して誤り回数に数える。
     ///   誤りが残っている間は正解候補にならないので、次の手順へは進まない。
     /// </summary>
     public class ExperimentStateMachine
@@ -39,8 +41,11 @@ namespace AROthello.Experiment
         private double _lastFirstDetectTime;
         private double _guideShownTime;
 
-        private double? _pendingCorrectSince;
+        private double? _pendingCorrectSince;   // 正解状態を最初に見た時刻 (T_first_detect)
+        private double? _correctRunSince;       // 正解状態が途切れずに見え始めた時刻 (確定の待ち時間はここから測る)
         private double? _pendingErrorSince;
+        private readonly List<CellMismatch> _pendingErrorCells = new List<CellMismatch>(); // 待っている誤りの中身
+        private double? _lastFrameTime;
         private PlacementError _activeError;
 
         private bool _initialCheckOverridden;
@@ -52,17 +57,45 @@ namespace AROthello.Experiment
 
         // ---------------- 設定 ----------------
 
-        /// <summary>正解状態をこの秒数続けて検知したら手順を確定する。</summary>
-        public double CorrectDebounceSec { get; set; } = DefaultDebounceSec;
+        /// <summary>正解の確定までの既定の待ち時間。正しく置いたらほぼ間を置かずに次の手へ進む。</summary>
+        public const double DefaultCorrectDebounceSec = 0.15;
 
-        /// <summary>誤り状態をこの秒数続けて検知したら誤りとして確定する。</summary>
+        /// <summary>
+        /// 正解状態をこの秒数続けて検知したら手順を確定する。
+        /// 所要時間には確定時刻ではなく最初に検知した時刻を使うので、この値は記録される時間に影響しない。
+        /// </summary>
+        public double CorrectDebounceSec { get; set; } = DefaultCorrectDebounceSec;
+
+        /// <summary>誤り状態をこの秒数続けて検知したら誤りとして確定する (動く手や影を誤りに数えないため長め)。</summary>
         public double ErrorDebounceSec { get; set; } = DefaultDebounceSec;
+
+        public const double DefaultMaxFrameGapSec = 0.25;
+
+        /// <summary>
+        /// 認識した盤面がこの秒数より長く届かなかったら (盤を見失った、手がかかったフレームを捨てた など)、
+        /// 確定までの待ち時間を数え直す。見えていない間に待ち時間が過ぎて、次の 1 フレームで確定してしまうのを防ぐ。
+        /// 正解を最初に見た時刻 (T_first_detect) はそのまま残す。
+        /// </summary>
+        public double MaxFrameGapSec { get; set; } = DefaultMaxFrameGapSec;
 
         /// <summary>
         /// 初期石が無いパターン (Lv.1/2) でも、開始前に盤面が空であることを確認するか。
         /// false の場合、初期石が無ければ CompleteCalibration で直ちに Running になる。
         /// </summary>
         public bool CheckEmptyBoardWhenNoInitialStones { get; set; } = true;
+
+        /// <summary>
+        /// 開始前チェックの後に Setup 状態を挟み、StartTrial を呼ぶまで試行を始めない。
+        /// false (既定) なら従来どおり、開始前チェックがそろった時点で試行を始める。
+        /// </summary>
+        public bool RequireSetupBeforeRunning { get; set; }
+
+        /// <summary>
+        /// 手動計測 (紙の比較条件など、カメラで盤を見ない試行)。
+        /// true の間は認識した盤面を無視し、CompleteCalibration で開始前チェックをとばして Setup に入る。
+        /// 試行は StartTrial で始まり、CompleteManually (実験者の「完了」) で終わる。手順ごとの記録は無い。
+        /// </summary>
+        public bool ManualTiming { get; set; }
 
         // ---------------- イベント ----------------
 
@@ -144,9 +177,15 @@ namespace AROthello.Experiment
         public bool CompleteCalibration(double time)
         {
             if (_state != ExperimentState.Calibration) return false;
-            if (!_pattern.HasInitialStones && !CheckEmptyBoardWhenNoInitialStones)
+            if (ManualTiming)
             {
-                StartRunning(time);
+                ClearPendingCorrect();
+                ClearPendingError();
+                SetState(ExperimentState.Setup);
+            }
+            else if (!_pattern.HasInitialStones && !CheckEmptyBoardWhenNoInitialStones)
+            {
+                BoardReady(time);
             }
             else
             {
@@ -183,10 +222,14 @@ namespace AROthello.Experiment
 
                 case ExperimentState.InitialBoardCheck:
                     _initialCheckOverridden = true;
-                    StartRunning(time);
+                    BoardReady(time);
                     return true;
 
+                case ExperimentState.Setup:
+                    return StartTrial(time);
+
                 case ExperimentState.Running:
+                    if (ManualTiming) return CompleteManually(time);
                     double firstDetect = _pendingCorrectSince ?? time;
                     if (_activeError != null)
                     {
@@ -228,13 +271,49 @@ namespace AROthello.Experiment
             return true;
         }
 
+        /// <summary>Setup 状態から試行を始める。</summary>
+        public bool StartTrial(double time)
+        {
+            if (_state != ExperimentState.Setup) return false;
+            StartRunning(time);
+            return true;
+        }
+
+        /// <summary>手動計測の試行を終える (実験者の「完了」)。所要時間は開始から time まで。手順ごとの記録は残さない。</summary>
+        public bool CompleteManually(double time)
+        {
+            if (_state != ExperimentState.Running || !ManualTiming) return false;
+            var trial = new TrialResult
+            {
+                Pattern = _pattern,
+                StartTime = _trialStartTime,
+                EndTime = time,
+                TotalTimeSec = Math.Max(0, time - _trialStartTime),
+                TotalErrorCount = 0,
+                InitialCheckOverridden = false,
+                IsManual = true,
+                Steps = new List<StepResult>()
+            };
+            _stepIndex = StepTotal;
+            SetState(ExperimentState.Completed);
+            TrialCompleted?.Invoke(trial);
+            return true;
+        }
+
         public const string DefaultOverrideNote = "manual override";
         public const string StepBackNote = "redo after step back";
 
         /// <summary>認識した盤面を 1 フレーム分処理する。time は秒 (単調増加)。</summary>
         public void ProcessBoard(BoardState board, double time)
         {
-            if (board == null || _pattern == null) return;
+            if (board == null || _pattern == null || ManualTiming) return;
+            if (_lastFrameTime.HasValue && time - _lastFrameTime.Value > MaxFrameGapSec + TimeEpsilon)
+            {
+                // 盤が見えていなかった。確定の待ち時間は、また見え始めたところから数え直す。
+                _correctRunSince = null;
+                ClearPendingError();
+            }
+            _lastFrameTime = time;
             switch (_state)
             {
                 case ExperimentState.InitialBoardCheck:
@@ -242,6 +321,9 @@ namespace AROthello.Experiment
                     break;
                 case ExperimentState.Running:
                     ProcessRunning(board, time);
+                    break;
+                case ExperimentState.Setup:
+                    ProcessSetup(board, time);
                     break;
             }
         }
@@ -263,14 +345,47 @@ namespace AROthello.Experiment
 
             if (!ok)
             {
-                _pendingCorrectSince = null;
+                ClearPendingCorrect();
                 return;
             }
 
             if (!_pendingCorrectSince.HasValue) _pendingCorrectSince = time;
-            if (time - _pendingCorrectSince.Value >= CorrectDebounceSec - TimeEpsilon)
+            if (!_correctRunSince.HasValue) _correctRunSince = time;
+            if (time - _correctRunSince.Value >= CorrectDebounceSec - TimeEpsilon)
+            {
+                BoardReady(time);
+            }
+        }
+
+        /// <summary>開始前の盤面がそろった (または省略された)。Setup を挟むか、直ちに試行を始める。</summary>
+        private void BoardReady(double time)
+        {
+            if (!RequireSetupBeforeRunning)
             {
                 StartRunning(time);
+                return;
+            }
+            ClearPendingCorrect();
+            ClearPendingError();
+            SetState(ExperimentState.Setup);
+        }
+
+        /// <summary>Setup 中に盤面が初期配置から崩れたら (デバウンス後) 開始前チェックへ戻る。チェックを省略していた場合は見ない。</summary>
+        private void ProcessSetup(BoardState board, double time)
+        {
+            if (_initialCheckOverridden) return;
+            CollectMismatches(_initialBoard, board, _mismatchBuffer);
+            if (_mismatchBuffer.Count == 0)
+            {
+                ClearPendingError();
+                return;
+            }
+            if (ErrorHeldLongEnough(time))
+            {
+                ResetInitialCheckStatus();
+                ClearPendingError();
+                SetState(ExperimentState.InitialBoardCheck);
+                ProcessInitialCheck(board, time);
             }
         }
 
@@ -305,29 +420,30 @@ namespace AROthello.Experiment
 
             if (isCorrect)
             {
-                _pendingErrorSince = null;
+                ClearPendingError();
                 ClearActiveError();
                 if (!_pendingCorrectSince.HasValue) _pendingCorrectSince = time;
-                if (time - _pendingCorrectSince.Value >= CorrectDebounceSec - TimeEpsilon)
+                if (!_correctRunSince.HasValue) _correctRunSince = time;
+                if (time - _correctRunSince.Value >= CorrectDebounceSec - TimeEpsilon)
                 {
                     ConfirmStep(_pendingCorrectSince.Value, time, false, null);
                 }
                 return;
             }
 
-            _pendingCorrectSince = null;
+            ClearPendingCorrect();
 
             if (isWaiting)
             {
-                _pendingErrorSince = null;
+                ClearPendingError();
                 ClearActiveError();
                 return;
             }
 
-            // 誤り (確定済みの誤りが続いている間は数え直さない)
+            // 誤り (確定済みの誤りが続いている間は数え直さない)。
+            // 同じマスが同じ色で食い違ったまま待ち時間続いたときだけ数える (動く手や影で中身が変わり続ける間は数えない)。
             if (_activeError != null) return;
-            if (!_pendingErrorSince.HasValue) _pendingErrorSince = time;
-            if (time - _pendingErrorSince.Value >= ErrorDebounceSec - TimeEpsilon)
+            if (ErrorHeldLongEnough(time))
             {
                 PlacementErrorType type = Classify(_mismatchBuffer, target.col, target.row, targetColor);
                 _activeError = new PlacementError
@@ -338,7 +454,7 @@ namespace AROthello.Experiment
                     ConfirmTime = time,
                     Mismatches = new List<CellMismatch>(_mismatchBuffer)
                 };
-                _pendingErrorSince = null;
+                ClearPendingError();
                 _currentStepErrorCount++;
                 _totalErrorCount++;
                 _currentStepErrorTypes.Add(type);
@@ -444,10 +560,48 @@ namespace AROthello.Experiment
             ErrorCleared?.Invoke(idx);
         }
 
-        private void ResetStepTracking()
+        private void ClearPendingCorrect()
         {
             _pendingCorrectSince = null;
+            _correctRunSince = null;
+        }
+
+        private void ClearPendingError()
+        {
             _pendingErrorSince = null;
+            _pendingErrorCells.Clear();
+        }
+
+        /// <summary>
+        /// 今の食い違い (_mismatchBuffer) が、待っている誤りと同じ中身のまま ErrorDebounceSec 続いたか。
+        /// 中身が変わったら、その時刻から数え直す。
+        /// </summary>
+        private bool ErrorHeldLongEnough(double time)
+        {
+            if (!_pendingErrorSince.HasValue || !SameMismatches(_pendingErrorCells, _mismatchBuffer))
+            {
+                _pendingErrorSince = time;
+                _pendingErrorCells.Clear();
+                _pendingErrorCells.AddRange(_mismatchBuffer);
+            }
+            return time - _pendingErrorSince.Value >= ErrorDebounceSec - TimeEpsilon;
+        }
+
+        private static bool SameMismatches(List<CellMismatch> a, List<CellMismatch> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+            {
+                // CollectMismatches は常に同じ順 (行→列) で並べるので、順番どおりに比べればよい
+                if (a[i].Col != b[i].Col || a[i].Row != b[i].Row || a[i].Actual != b[i].Actual) return false;
+            }
+            return true;
+        }
+
+        private void ResetStepTracking()
+        {
+            ClearPendingCorrect();
+            ClearPendingError();
             _activeError = null;
             _currentStepErrorCount = 0;
             _currentStepErrorTypes.Clear();
@@ -456,7 +610,7 @@ namespace AROthello.Experiment
 
         private void ResetInitialCheckStatus()
         {
-            _pendingCorrectSince = null;
+            ClearPendingCorrect();
             _lastInitialOk = null;
             _lastInitialMismatchCount = -1;
             _lastInitialMismatches = new List<CellMismatch>();

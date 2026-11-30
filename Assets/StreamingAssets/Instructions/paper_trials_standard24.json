@@ -1,0 +1,1352 @@
+[
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L1-S3-A-R0-M0",
+    "lv": 1,
+    "lvName": "Lv.1 単色近傍",
+    "stepCount": 3,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 3,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 1,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L1-S5-A-R0-M0",
+    "lv": 1,
+    "lvName": "Lv.1 単色近傍",
+    "stepCount": 5,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 4,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 3,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L1-S10-A-R0-M0",
+    "lv": 1,
+    "lvName": "Lv.1 単色近傍",
+    "stepCount": 10,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 4,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 6,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L1-S15-A-R0-M0",
+    "lv": 1,
+    "lvName": "Lv.1 単色近傍",
+    "stepCount": 15,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 3,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 0,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L1-S3-B-R90-M0",
+    "lv": 1,
+    "lvName": "Lv.1 単色近傍",
+    "stepCount": 3,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 2,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 5,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L1-S5-B-R90-M0",
+    "lv": 1,
+    "lvName": "Lv.1 単色近傍",
+    "stepCount": 5,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 3,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 3,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L1-S10-B-R90-M0",
+    "lv": 1,
+    "lvName": "Lv.1 単色近傍",
+    "stepCount": 10,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 2,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 2,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L1-S15-B-R90-M0",
+    "lv": 1,
+    "lvName": "Lv.1 単色近傍",
+    "stepCount": 15,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 3,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 6,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L2-S3-A-R0-M0",
+    "lv": 2,
+    "lvName": "Lv.2 単色分散",
+    "stepCount": 3,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 1,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 0,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L2-S5-A-R0-M0",
+    "lv": 2,
+    "lvName": "Lv.2 単色分散",
+    "stepCount": 5,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 1,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 0,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L2-S10-A-R0-M0",
+    "lv": 2,
+    "lvName": "Lv.2 単色分散",
+    "stepCount": 10,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 2,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 1,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L2-S15-A-R0-M0",
+    "lv": 2,
+    "lvName": "Lv.2 単色分散",
+    "stepCount": 15,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 2,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 0,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L2-S3-B-R90-M0",
+    "lv": 2,
+    "lvName": "Lv.2 単色分散",
+    "stepCount": 3,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 1,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 4,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L2-S5-B-R90-M0",
+    "lv": 2,
+    "lvName": "Lv.2 単色分散",
+    "stepCount": 5,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 5,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 5,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L2-S10-B-R90-M0",
+    "lv": 2,
+    "lvName": "Lv.2 単色分散",
+    "stepCount": 10,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 0,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 5,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L2-S15-B-R90-M0",
+    "lv": 2,
+    "lvName": "Lv.2 単色分散",
+    "stepCount": 15,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 5,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 6,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L3-S3-A-R0-M0",
+    "lv": 3,
+    "lvName": "Lv.3 2色分散",
+    "stepCount": 3,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 0,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 4,
+        "col": "W"
+      },
+      {
+        "c": 1,
+        "r": 4,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L3-S5-A-R0-M0",
+    "lv": 3,
+    "lvName": "Lv.3 2色分散",
+    "stepCount": 5,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 7,
+        "r": 6,
+        "col": "W"
+      },
+      {
+        "c": 3,
+        "r": 2,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 2,
+        "col": "W"
+      },
+      {
+        "c": 1,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 0,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L3-S10-A-R0-M0",
+    "lv": 3,
+    "lvName": "Lv.3 2色分散",
+    "stepCount": 10,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 3,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 4,
+        "col": "W"
+      },
+      {
+        "c": 5,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 0,
+        "col": "W"
+      },
+      {
+        "c": 0,
+        "r": 5,
+        "col": "W"
+      },
+      {
+        "c": 2,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 3,
+        "col": "W"
+      },
+      {
+        "c": 0,
+        "r": 4,
+        "col": "W"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L3-S15-A-R0-M0",
+    "lv": 3,
+    "lvName": "Lv.3 2色分散",
+    "stepCount": 15,
+    "setCode": "A",
+    "rotDeg": 0,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 6,
+        "r": 3,
+        "col": "W"
+      },
+      {
+        "c": 4,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 1,
+        "col": "W"
+      },
+      {
+        "c": 3,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 0,
+        "col": "W"
+      },
+      {
+        "c": 2,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 0,
+        "col": "W"
+      },
+      {
+        "c": 0,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 2,
+        "col": "W"
+      },
+      {
+        "c": 5,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 2,
+        "col": "W"
+      },
+      {
+        "c": 1,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 2,
+        "col": "W"
+      },
+      {
+        "c": 7,
+        "r": 4,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L3-S3-B-R90-M0",
+    "lv": 3,
+    "lvName": "Lv.3 2色分散",
+    "stepCount": 3,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 0,
+        "r": 5,
+        "col": "W"
+      },
+      {
+        "c": 6,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 3,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L3-S5-B-R90-M0",
+    "lv": 3,
+    "lvName": "Lv.3 2色分散",
+    "stepCount": 5,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 1,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 0,
+        "col": "W"
+      },
+      {
+        "c": 7,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 7,
+        "col": "B"
+      },
+      {
+        "c": 0,
+        "r": 4,
+        "col": "W"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L3-S10-B-R90-M0",
+    "lv": 3,
+    "lvName": "Lv.3 2色分散",
+    "stepCount": 10,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 3,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 6,
+        "col": "W"
+      },
+      {
+        "c": 6,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 6,
+        "col": "W"
+      },
+      {
+        "c": 2,
+        "r": 1,
+        "col": "W"
+      },
+      {
+        "c": 7,
+        "r": 4,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 0,
+        "col": "W"
+      },
+      {
+        "c": 1,
+        "r": 5,
+        "col": "W"
+      },
+      {
+        "c": 5,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 2,
+        "r": 6,
+        "col": "B"
+      }
+    ]
+  },
+  {
+    "mode": "experiment",
+    "patternId": "PTN-L3-S15-B-R90-M0",
+    "lv": 3,
+    "lvName": "Lv.3 2色分散",
+    "stepCount": 15,
+    "setCode": "B",
+    "rotDeg": 90,
+    "mirror": 0,
+    "source": "standard",
+    "participantId": null,
+    "condSlot": null,
+    "steps": [
+      {
+        "c": 0,
+        "r": 1,
+        "col": "B"
+      },
+      {
+        "c": 6,
+        "r": 4,
+        "col": "W"
+      },
+      {
+        "c": 6,
+        "r": 0,
+        "col": "B"
+      },
+      {
+        "c": 1,
+        "r": 5,
+        "col": "W"
+      },
+      {
+        "c": 2,
+        "r": 0,
+        "col": "W"
+      },
+      {
+        "c": 0,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 6,
+        "col": "B"
+      },
+      {
+        "c": 5,
+        "r": 0,
+        "col": "W"
+      },
+      {
+        "c": 5,
+        "r": 5,
+        "col": "B"
+      },
+      {
+        "c": 4,
+        "r": 0,
+        "col": "W"
+      },
+      {
+        "c": 0,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 3,
+        "r": 7,
+        "col": "W"
+      },
+      {
+        "c": 7,
+        "r": 3,
+        "col": "W"
+      },
+      {
+        "c": 1,
+        "r": 3,
+        "col": "B"
+      },
+      {
+        "c": 7,
+        "r": 6,
+        "col": "B"
+      }
+    ]
+  }
+]

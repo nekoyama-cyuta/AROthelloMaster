@@ -63,12 +63,31 @@ namespace AROthello.Experiment
             File.WriteAllText(path, log.StepCsv, Utf8Bom);
 
             string summaryPath = Path.Combine(Directory, SummaryFileName);
+            RotateIfHeaderChanged(summaryPath, ExperimentCsv.SummaryHeader);
             if (!File.Exists(summaryPath))
             {
                 File.WriteAllText(summaryPath, ExperimentCsv.SummaryHeader + "\n", Utf8Bom);
             }
             File.AppendAllText(summaryPath, log.SummaryRow + "\n", Utf8Bom);
             return path;
+        }
+
+        /// <summary>
+        /// 既存ファイルの見出し行が今の書式と違えば (列を足す前の古いファイル)、名前を変えて残し、新しいファイルを始める。
+        /// 古いファイルは消さない (試行回数を数えるときは両方読む)。
+        /// </summary>
+        public static void RotateIfHeaderChanged(string path, string header)
+        {
+            if (!File.Exists(path)) return;
+            string first;
+            using (var reader = new StreamReader(path, Encoding.UTF8, true)) first = reader.ReadLine() ?? "";
+            if (first.TrimStart('﻿') == header) return;
+            string dir = Path.GetDirectoryName(path) ?? "";
+            string name = Path.GetFileNameWithoutExtension(path);
+            string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            string moved = Path.Combine(dir, $"{name}_before_{stamp}.csv");
+            for (int n = 2; File.Exists(moved); n++) moved = Path.Combine(dir, $"{name}_before_{stamp}_{n}.csv");
+            File.Move(path, moved);
         }
     }
 
@@ -95,6 +114,16 @@ namespace AROthello.Experiment
         public string LastError { get; private set; }
         public TrialLog LastLog { get; private set; }
 
+        /// <summary>
+        /// true なら、手動計測の試行 (紙) は完了時に書かず、CommitPendingTrial (評価で間違い数を入れたとき) まで待つ。
+        /// 評価をとばして次の試行を始めた・やめたときは、間違い数なしのまま書く (記録は失わない)。
+        /// </summary>
+        public bool DeferManualTrials { get; set; }
+
+        /// <summary>書くのを待っている手動計測の試行 (無ければ null)。</summary>
+        public TrialLog PendingLog { get; private set; }
+        public bool HasPendingTrial => PendingLog != null;
+
         /// <summary>書き出しに成功した (ログ, パス)。</summary>
         public event Action<TrialLog, string> TrialLogged;
         /// <summary>書き出しに失敗した (ログ, エラーメッセージ)。</summary>
@@ -115,6 +144,7 @@ namespace AROthello.Experiment
 
         public void Dispose()
         {
+            FlushPendingTrial();
             _sm.TrialStarted -= OnTrialStarted;
             _sm.StepStarted -= OnStepStarted;
             _sm.StepCompleted -= OnStepCompleted;
@@ -130,8 +160,29 @@ namespace AROthello.Experiment
             _stepFps.AddFrame(deltaSeconds);
         }
 
+        /// <summary>
+        /// 待っている手動計測の試行を、その TrialResult の今の内容 (評価で入れた間違い数など) で書き出す。
+        /// 待っている試行が無ければ false。書き出しに失敗したときも false (LastError に理由)。
+        /// </summary>
+        public bool CommitPendingTrial()
+        {
+            TrialLog log = PendingLog;
+            if (log == null) return false;
+            PendingLog = null;
+            log.StepCsv = ExperimentCsv.BuildStepCsv(log.Metadata, log.Trial, log.StepFps);
+            log.SummaryRow = ExperimentCsv.FormatSummaryRow(log.Metadata, log.Trial, log.AverageFps, log.StartedAt, log.CompletedAt);
+            return WriteLog(log);
+        }
+
+        /// <summary>評価を待たずに次へ進んだ (またはやめた) とき、待っている試行を間違い数なしのまま書く。</summary>
+        private void FlushPendingTrial()
+        {
+            if (PendingLog != null) CommitPendingTrial();
+        }
+
         private void OnTrialStarted(InstructionPatternData pattern, double time)
         {
+            FlushPendingTrial();
             _trialMetadata = (Metadata ?? new TrialMetadata()).Clone();
             _startedAt = _clock();
             _trialFps.Reset();
@@ -179,17 +230,30 @@ namespace AROthello.Experiment
             };
             LastLog = log;
 
-            if (_sink == null) return;
+            if (DeferManualTrials && trial != null && trial.IsManual)
+            {
+                FlushPendingTrial();
+                PendingLog = log; // 評価で間違い数を入れてから書く
+                return;
+            }
+            WriteLog(log);
+        }
+
+        private bool WriteLog(TrialLog log)
+        {
+            if (_sink == null) return false;
             try
             {
                 LastWrittenPath = _sink.Write(log);
                 LastError = null;
                 TrialLogged?.Invoke(log, LastWrittenPath);
+                return true;
             }
             catch (Exception ex)
             {
                 LastError = ex.Message;
                 TrialLogFailed?.Invoke(log, ex.Message);
+                return false;
             }
         }
     }
